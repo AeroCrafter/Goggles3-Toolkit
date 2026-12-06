@@ -1,0 +1,36 @@
+# Goggles3 Toolkit
+
+在 Mac 上通过 USB 观看、全屏显示和录制 DJI Goggles 3 的实时画面。App 会识别设备，在停播或断开时释放 USB。视频在本机解码。当前支持一副眼镜，Mac 需要运行 macOS 14 或更新版本。
+
+## 投屏
+
+1. 打开 `dist/Goggles3 Toolkit.app`，用 USB 数据线连接已开机的 Goggles 3。如果 DJI Assistant 2 正占用 USB，在它空闲时退出。
+2. 在眼镜里进入 **设置 → 关于 → OTG 有线连接**，从快捷菜单开启 **通过 Wi-Fi 分享图传画面至移动设备**。该开关也启用 App 使用的 USB 视频通路。
+3. 点击 **开始投屏**。没有连接飞行器时，可在 **设置 → 相机 → 高级相机设置** 开启 **实景画面录制**，分享眼镜画面。
+
+点击 **全屏** 只显示画面和退出控件，可按 Esc 退出。
+
+## 录制
+
+先点 **选择保存文件夹**。App 会记住该位置。在投屏时点 **开始录制**，然后点 **停止录制**，即可把收到的画面保存为无声的 H.264 MP4。拔线或停止投屏也会结束录制并保存已收到的画面。可点 **在访达中显示最近录制** 找到文件。
+
+## 眼镜端播放与固件
+
+本版通过 USB 接收。DJI 官方的无线分享功能将眼镜画面发给手机端 DJI Fly。DJI 的公开接口未提供把 Mac 桌面实时送入 G3、用眼镜控制 Mac 或通过蓝牙传视频的入口。眼镜可通过 microSD 播放 H.264 或 H.265 编码的 MP4 和 MOV。[DJI Goggles 3 常见问题](https://www.dji.com/goggles-3/faq)
+
+原厂固件不支持模拟接收。App 提供打开 DJI Assistant 2 的官方固件管理入口。[DJI Goggles 3 下载中心](https://www.dji.com/goggles-3/downloads)
+
+## 构建
+
+使用提供 Swift 6 的 Xcode 命令行工具。
+
+```sh
+swift test
+bash scripts/build-app.sh
+```
+
+生成的 App 按当前 Mac 的架构编译和本机签名。构建脚本会下载并校验 FFmpeg 源码，编译 H.264 解码组件，再随 App 打包对应源码与许可证。运行 App 时可直接使用其内置解码组件。
+
+USB 视频传输改编自 MIT 许可的 Goggle 3 LiveView，保留其[许可证](ThirdParty/Goggle3LiveView.LICENSE)。[上游源码](https://github.com/knpuma/goggle-3-liveview/tree/3edac3b5a3c1099a8cbe2e0dea180dcac33381a8)
+
+视频解码由独立进程 FFmpeg 提供，按 LGPL 2.1 或更新版本编译和分发。[FFmpeg 源码发布页](https://ffmpeg.org/download.html)
