@@ -69,3 +69,36 @@ DuMenuItemsTransmissionMenuIndexDataSource   —— 图传菜单条目数据源
   App 安装流程已带自动回滚。
 - 当前有另一会话在同时重启/修改眼镜 UI（FCC/GPS、menu-inject），调试时注意串行，避免
   两个 agent 同时注入导致渲染状态互相覆盖。
+
+
+## 在 fw 1600 上实测到的 EW vtable 布局（探测 mod 结果）
+
+探测 mod：`ThirdParty/OpenDJI/mods/mods/analog-switch/analog_switch.c`
+（flag `/data/local/tmp/odji/analog-switch-on`，只读探测、不 patch）。
+日志样例：`docs/evidence/ui-probe/analog-switch.log`。
+
+注意：设备**运行时加载的 libew_gls.so** 与我们从 `/system/lib64` 拉下来的文件在符号
+地址上相差固定 `+0x2D50000`（同一构建的不同段布局/加载视图），所以下表的运行时地址都
+是"运行时指针 - libew_base"再减 bias 后映射到 `nm` 符号得到的。
+
+| 类 vtable | 关键 slot |
+|---|---|
+| `__vmt_DuMenuItemsDataSourcePlayerRadioGroupMenu` | [11] Size、[12] At、[8] `_Init`；[47]/[48] 是 `AudienceRadioGroupMenu_Size/At`（另一条继承链） |
+| `__vmt_DuStatusMenuUavSwitchDataSource` | StatusMenuDataSource 基类链：[20] Init、[21] ReInit、[22] Done、**[23] Size、[24] At**；本类方法 `onCommit`/`onPopUpUavSwitchMenu`/`OnGetToSetUavType`/`OnSetToSetUavType`/`getIndexOfUAVTypeInLUT`/`ConfigLUT`/`DismissCurrentMenu` 均为导出符号 |
+| `__vmt_DuStatusMenuUavSwitchIndexedImageMenuItem` | 菜单项类：[8] Init、[54] `OnSetCaption`、[55] `onEnableOutlet`、[56] `InitializeWithData`、[57] `Menu`、[58] `OnSetOnActivate` |
+| `__vmt_DuStatusMenuUavSwitchButton` | [8] Init、[56] `InitializeWithData`、[58] `OnSetOnActivate`、`activateAction` 导出（quick bar 上的"切换无人机"按钮） |
+
+### 下一步实现（mod_analog_switch v0.2）
+
+1. 在 `__vmt_DuStatusMenuUavSwitchDataSource` 的 [23] Size / [24] At 上做 class-vtable patch
+   （参考菜单注入的 wrap 方式）：
+   - `wrap_size(ds)` = 原始 Size + 1；
+   - `wrap_at(ds, i)`：`i < orig_size` 走原始 At；`i == orig_size` 返回我们克隆的
+     `DuStatusMenuUavSwitchIndexedImageMenuItem`（复制 `orig_at(ds,0)`，用
+     `EwNewStringAnsi("ANALOG")` 改标题），它的 OnActivate 调我们的函数；
+   - 我们的函数把 `source analog` 写进 `/data/local/tmp/odji/analog.cmd`（守护进程消费）。
+2. 切回数字：inline-hook `DuStatusMenuUavSwitchDataSource_onCommit`（导出符号，入口
+   16 字节绝对跳转 + trampoline，参考 input-guard 的技术），在真正 commit 之前写
+   `source digital`，然后继续原函数 → 用户选回 O4/O4 Pro 时自动恢复。
+3. 在眼镜 "设置/状态菜单 → 切换无人机" 列表里验证：应出现 ANALOG 行；选中出模拟画面
+   （无 VTX 时是频谱/雪花），选回 O4 恢复数字。

@@ -163,6 +163,9 @@ Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
 - `tools/safe-restore/safe_restore.py`（vendored）可在 root ADB 下做只读分区备份：
   `python3 ThirdParty/OpenDJI/tools/safe-restore/safe_restore.py backup --out ~/goggles-backup`
   （本机已对 boot0/boot1/env/cali 等关键小分区做过双重校验备份）。
+  **2026-12-07 已完成全部 19 个分区的双重校验备份**：boot0/boot1/env/cali/factory/
+  factory_raw/cali_raw1/cali_raw2/meta_raw/panic/scp/scp_2/tos/tos_2/normal/normal_2/
+  vendor/vendor_2/system/system_2（`~/goggles-backup/`，含 `manifest.json` 校验和）。
 
 ### 2.2 用真实模拟 VTX 验收（雪花 → 出图）
 
