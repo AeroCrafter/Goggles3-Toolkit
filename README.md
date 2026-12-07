@@ -36,6 +36,16 @@ Cortex-M7 AP 上运行自研 hook，在 E3T Linux 上运行 FM-CVBS 解码守护
 
 全部改动是**易失的**（AP ITCM/SHARERAM，不写分区），眼镜断电重启即恢复原厂数字链路与原厂 UI。
 
+### 固件覆盖与安全校验
+
+- 已验证：**G3 / e3t_zv902 / fw 01.00.1400、01.00.1600**，以及 **N3 / e3t_zv300 / fw 01.00.0900**。
+- bringup 在写 hook **之前**会先读 Sparrow2 AP 的 `do_system_init[omc_init]` 槽并与 profile 比对：
+  G3 在 `0x894` 期望 `0000a625`，N3 在 `0x88C` 期望 `00028781`。不匹配立即中止，不写 flash、不改分区，
+  断电重启即完全恢复；所以遇到的未知 G3 固件是**安全拒绝**，不会变砖。
+- 新固件需要新增它的 AP layout profile；`0x51000` 这个空闲 ITCM hook 地址是共用的，变的是
+  `do_system_init` 表槽位。App 状态行会同时显示 Android build（如 38460）和 SDR 模块版本
+  （`ro.dji.build.version`，如 10.00.67.17），便于判断。
+
 **推荐用 App**：打开 `dist/Goggles3 Toolkit.app`，侧边栏「模拟接收（内部 SDR）」面板会显示眼镜
 状态，点 **一键安装模拟接收** 即可（载荷、`adb`、DUML 开启器都已打包进 App）；点 **恢复原厂**
 可随时回到原厂 UI。App 只要求系统自带 Python 3 用于一次性 bringup 脚本。

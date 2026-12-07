@@ -32,11 +32,19 @@ public final class AnalogInstaller: @unchecked Sendable {
         case failed = "失败"
     }
 
+    /// Profile / firmware coverage for the volatile Sparrow2 bringup.
+    /// The bringup reads the AP `do_system_init[omc_init]` slot first and
+    /// aborts before patching when it does not match the profile.  So an
+    /// unknown G3 firmware is refused rather than bricked; adding a firmware
+    /// means adding its AP layout profile, not changing the hook address.
+    public static let firmwareCoverage = "G3 fw 01.00.1400/1600 (e3t_zv902 profile) · N3 fw 01.00.0900 (e3t_zv300 profile) · 未知 AP 布局会先校验并中止"
+
     public struct Status: Sendable {
         public var usbPresent = false
         public var adbPresent = false
         public var device = ""
         public var build = ""
+        public var sdrBuild = ""
         public var root = false
         public var daemonRunning = false
         public var uiRunning = false
@@ -269,6 +277,7 @@ public final class AnalogInstaller: @unchecked Sendable {
 
     /// Full one-click install. Blocking; call from a background thread.
     public func install(runScan: Bool = true) -> Bool {
+        log("固件兼容性: \(Self.firmwareCoverage)")
         log("=== 开始安装 G3 内部 SDR 模拟接收 ===")
         adb(["start-server"])
         var transport = gogglesTransport()
@@ -759,14 +768,25 @@ public final class AnalogInstaller: @unchecked Sendable {
         s.device = "e3t_zv902 · transport \(transport)"
         s.build = adbShell("getprop ro.build.version.incremental").output
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        s.sdrBuild = adbShell("getprop ro.dji.build.version").output
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         s.root = adbShell("id").output.contains("uid=0")
         s.daemonRunning = !adbShell("pidof s2_sdr_daemon").output
             .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        s.uiRunning = !adbShell("pidof dji_glasses").output
-            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let uiPid = adbShell("pidof dji_glasses").output
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let uiSvc = adbShell("getprop init.svc.dji_glasses").output
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // The stock UI runs in dji_services; pidof from the su shell can be
+        // empty even though init reports it running.
+        s.uiRunning = !uiPid.isEmpty || uiSvc == "running"
         let loaderLog = adbShell("tail -80 /data/local/tmp/odji/loader.log 2>/dev/null | grep -c 'mod loaded' || echo 0")
         s.modsLoaded = Int(loaderLog.output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-        let statusText = adbShell("cat /data/local/tmp/odji/analog.status 2>/dev/null").output
+        // Never show RF link/frequency from a previous daemon as if it were
+        // current: analog.status is a file left behind by the last run.
+        let statusText = s.daemonRunning
+            ? adbShell("cat /data/local/tmp/odji/analog.status 2>/dev/null").output
+            : ""
         for line in statusText.split(separator: "\n") {
             let parts = line.split(separator: "=", maxSplits: 1)
             guard parts.count == 2 else { continue }
@@ -798,7 +818,8 @@ public final class AnalogInstaller: @unchecked Sendable {
         let signal = s.signalDB.map { "\($0) dBm" } ?? "-"
         let mode = ["digital", "analog", "scan"][safe: s.mode ?? 0] ?? "-"
         let freq = s.frequencyMHz.map { " \($0) MHz" } ?? ""
-        return "设备 \(s.device) · fw \(s.build) · root \(s.root ? "是" : "否") · "
+        let sdr = s.sdrBuild.isEmpty ? "" : " · SDR \(s.sdrBuild)"
+        return "设备 \(s.device) · fw \(s.build)\(sdr) · root \(s.root ? "是" : "否") · "
             + "守护进程 \(s.daemonRunning ? "运行" : "停止") · UI \(s.uiRunning ? "注入" : "原厂") · "
             + "\(mode)\(freq) · link \(s.link.map(String.init) ?? "-") · 信号 \(signal) · "
             + "画面\(s.cvbs ? "锁定" : "未锁定")"

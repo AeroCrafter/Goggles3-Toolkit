@@ -335,6 +335,10 @@ struct AnalogPanel: View {
                     .font(.callout).foregroundStyle(.orange)
             } else {
                 statusRows
+                Text(AnalogInstaller.firmwareCoverage)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button {
                         model.install()
@@ -530,7 +534,9 @@ struct AnalogPanel: View {
                 row("未检测到眼镜（请连接 USB 数据线）", ok: false)
             }
             if model.status.adbPresent {
-                row("固件 \(model.status.build) · root \(model.status.root ? "已获取" : "无")",
+                row("固件 \(model.status.build)"
+                    + (model.status.sdrBuild.isEmpty ? "" : " · SDR \(model.status.sdrBuild)")
+                    + " · root \(model.status.root ? "已获取" : "无")",
                     ok: model.status.root)
                 row("SDR 守护进程 \(model.status.daemonRunning ? "运行中" : "未运行")"
                     + modeText + signalText,
@@ -540,8 +546,9 @@ struct AnalogPanel: View {
                         + (model.status.hsync.map { " · 行同步 \($0)" } ?? ""),
                         ok: model.status.cvbs)
                 }
-                row("眼镜 UI \(model.status.uiRunning ? "已注入模组" : "原厂") · 模组记录 \(model.status.modsLoaded)",
-                    ok: model.status.modsLoaded > 0)
+                row("眼镜 UI \(model.status.uiRunning ? "运行中" : "未运行") · "
+                    + (model.status.modsLoaded > 0 ? "已注入 \(model.status.modsLoaded) 个模组" : "原厂"),
+                    ok: model.status.uiRunning && model.status.modsLoaded > 0)
                 if !model.status.lastScanHit.isEmpty {
                     Text("扫描：" + model.status.lastScanHit)
                         .font(.caption2.monospaced())
