@@ -101,3 +101,17 @@ you still need either:
    ANALOG row, and that the display/input work.
 5. The SDR bringup remains the separate volatile step until a boot path is
    designed.
+
+## Pre-flash backup verification (2026-12-08)
+
+`~/goggles-backup/manifest.json` contains 20 partitions.  We hashed every
+`*.img` and compared size + sha256 against the manifest:
+
+```
+20/20 ok, bad=[], elapsed=0.8s
+```
+
+The `*_2` entries (`system_2`, `vendor_2`, `scp_2`, `tos_2`, `normal_2`,
+`boot1`) are the **other A/B slot**, so they are expected to differ from the
+primary slot; each still matches its own manifest hash.  Use
+`tools/flash/verify_backup.sh` before disabling verity.
