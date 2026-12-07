@@ -61,7 +61,7 @@ recon/venv/bin/python tools/analog/g3_analog_flash.py --duml-only
 
 眼镜端操作：
 
-- 长按 **BACK > 1.2 s**（或点侧边栏 **ODJI** 行）打开模拟菜单；
+- 长按 **BACK > 1.2 s** 打开模拟菜单（fw 1600 上侧边栏注入暂不生效，见 §7）；
 - `DIGITAL ↔ ANALOG` 切换（<100 ms），选 BAND/CH 或 SEARCH；
 - 模拟模式下收起菜单即显示实时频谱/RF 画面；VTX 上电并锁定后显示解调画面。
 
@@ -133,7 +133,17 @@ Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
   `python3 ThirdParty/OpenDJI/tools/safe-restore/safe_restore.py backup --out ~/goggles-backup`
   （本机已对 boot0/boot1/env/cali 等关键小分区做过双重校验备份）。
 
-## 7. 尚未完成（下一轮）
+## 7. 固件 1600 兼容性备注
+
+- **可用**：SDR hook、RF 调谐/扫描/采集、`s2_sdr_daemon`、`display-hook`（找到并接管
+  `duss_hal_display_push_frame`）、`analog-menu`（`on: theme=dji-dark mode=0`）。
+- **fw 1600 上暂不可用**：`menu-inject`（侧边栏 ODJI 行，日志 `unsupported build (need 0900/29024)`）、
+  `input-guard`（`mprotect trampoline failed`，SELinux 限制）。替代入口是**长按 BACK > 1.2 s**
+  （`mod_sdr_view.so` 直接读 `/dev/input/event0/3` 切换 `analog-on`）。开机后想从原厂 UI 进入，
+  用这个长按手势即可；不要在 1600 上指望侧边栏出现 ODJI。
+- 后续可在 1600 上重新定位 `menu-inject` 的 EW vtable/GOT 偏移与 input-guard 的 hook 方案。
+
+## 8. 尚未完成（下一轮）
 
 1. 真实模拟 VTX 上电后的视频解码/显示验证（当前环境只有 Wi-Fi/O4 类宽带信号）。
 2. 冷启动路径复测：断电重启后，`g3_analog_flash.py` 应从纯原厂状态一次跑通（DUML → ADB → bringup）。

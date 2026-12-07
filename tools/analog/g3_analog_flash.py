@@ -273,6 +273,14 @@ def deploy_payload() -> None:
         so = PREBUILT / f"mod_{mod.replace('-', '_')}.so"
         push(so, f"{MODS_DIR}/{so.name}")
     adb_shell(f"chmod 644 {LOADER} {MODS_DIR}/*.so")
+    # Themes live as one directory per theme (theme.json + bg.ppm).
+    themes_src = VENDOR / "mods" / "mods" / "analog-menu" / "themes"
+    if themes_src.is_dir():
+        for theme in sorted(p for p in themes_src.iterdir() if p.is_dir()):
+            adb("push", str(theme), f"{DEV_ODJI}/themes/", timeout=60)
+    # Clear stale UI state so the goggles come up in stock/digital mode; the
+    # analog menu is opened on demand (long-press BACK > 1.2 s on fw 1600).
+    adb_shell(f"rm -f {DEV_ODJI}/analog-on {DEV_ODJI}/overlay-on {DEV_ODJI}/analog.cmd")
     # The loader only filters by enabled markers when the gate directory exists.
     adb_shell(f"rmdir {DEV_ODJI}/enabled 2>/dev/null; touch {DEV_ODJI}/menu-inject-on")
 
