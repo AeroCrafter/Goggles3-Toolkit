@@ -194,6 +194,18 @@ struct sv_input_event {
     int32_t value;
 };
 
+static void sv_toggle_analog(const char *why)
+{
+    if (sv_file_exists(SV_ANALOG_ON)) {
+        unlink(SV_ANALOG_ON);
+        sv_log("%s -> closed analog-on", why);
+    } else {
+        int fd = open(SV_ANALOG_ON, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        if (fd >= 0) close(fd);
+        sv_log("%s -> opened analog-on", why);
+    }
+}
+
 static void sv_poll_back_longpress(int *fds, int nfds, long *down_ms, int *triggered)
 {
     for (int i = 0; i < nfds; i++) {
@@ -215,14 +227,7 @@ static void sv_poll_back_longpress(int *fds, int nfds, long *down_ms, int *trigg
     }
     if (*down_ms > 0 && !*triggered && (sv_now_ms() - *down_ms) >= 1200L) {
         *triggered = 1;
-        if (sv_file_exists(SV_ANALOG_ON)) {
-            unlink(SV_ANALOG_ON);
-            sv_log("long-press BACK -> closed analog-on");
-        } else {
-            int fd = open(SV_ANALOG_ON, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-            if (fd >= 0) close(fd);
-            sv_log("long-press BACK -> opened analog-on");
-        }
+        sv_toggle_analog("long-press BACK");
     }
 }
 

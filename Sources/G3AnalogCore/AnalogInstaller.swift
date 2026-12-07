@@ -487,6 +487,23 @@ public final class AnalogInstaller: @unchecked Sendable {
         return on ? mode == 1 : mode == 0
     }
 
+    /// Remote key injection for the in-goggles ODJI overlay.  The su-domain
+    /// UI cannot read /dev/input, so the analog-menu mod consumes this file
+    /// with the same am_input() path as the physical keys.
+    @discardableResult
+    public func sendKey(_ key: String) -> Bool {
+        let allowed = Set(["back", "longback", "home", "up", "down", "left", "right", "enter", "ok"])
+        guard allowed.contains(key) else {
+            log("未知按键：\(key)")
+            return false
+        }
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return false }
+        let r = adbShell("echo '\(key)' >> /data/local/tmp/odji/key.cmd")
+        if r.status != 0 { log("按键写入失败：\(key)") }
+        return r.status == 0
+    }
+
     @discardableResult
     public func searchAnalogChannels() -> Bool {
         adb(["start-server"])

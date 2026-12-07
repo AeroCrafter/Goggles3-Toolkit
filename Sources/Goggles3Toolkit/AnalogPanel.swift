@@ -122,6 +122,7 @@ final class AnalogPanelModel: ObservableObject {
     func scanAnalog() { runDeviceTool("扫描模拟频道") { $0.searchAnalogChannels() } }
     func setCountryCodeUS() { runDeviceTool("设置 FCC 国家码 US") { $0.setCountryCodeUS() } }
     func markFCC(_ on: Bool) { runDeviceTool(on ? "记录 FCC 已启用" : "记录 FCC 已关闭") { $0.setFCCMarker(on) } }
+    func sendKey(_ key: String) { runDeviceTool("按键 \(key)") { $0.sendKey(key) } }
 
     /// The goggles' SD is not writable from our SELinux domain, so offer the
     /// remove-card-and-write-on-the-Mac path as the reliable FCC install.
@@ -264,6 +265,17 @@ struct AnalogPanel: View {
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
                     .disabled(model.deviceToolsBusy)
+                    HStack(spacing: 6) {
+                        Button("↑") { model.sendKey("up") }
+                        Button("↓") { model.sendKey("down") }
+                        Button("←") { model.sendKey("left") }
+                        Button("→") { model.sendKey("right") }
+                        Button("OK") { model.sendKey("enter") }
+                        Button("BACK") { model.sendKey("back") }
+                    }
+                    .controlSize(.small)
+                    .disabled(model.deviceToolsBusy)
+                    .help("Mac 远程按键：su 域读不到 /dev/input 时用这个导航眼镜菜单")
                 } else {
                     Text("打开 ADB 后可在这里切换 DIGITAL / ANALOG。")
                         .font(.callout)

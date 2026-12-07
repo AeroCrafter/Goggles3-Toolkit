@@ -65,6 +65,10 @@ macOS 重建脚本与预编译产物：`bash scripts/build-analog-payload.sh`。
 - **FCC 重启后保持**：解锁文件在 SD 卡根目录，原厂服务每次开机都会重新读取；写入一次后，重启/断电不会清除，只有删除文件或换卡才会关闭。App 的「记录 FCC 已启用」只是 `/data` 状态标记（设备端读不到 SD 时用于显示），真正生效的是 SD 文件。可选「国家码 US（持久）」会写 `persist.sys.country_code=US`，重启保持，作为区域提示。
 - **注意**：社区反馈 `ham_cfg_support` 在 v01.00.1000 之后的部分固件可能失效。如果 1600 重启后仍回到 CE，说明文件没有被读取（不是文件被清除）；需要另找持久化入口或降级，这一步尚未完成。
 - **模拟模式（Mac 控制）**：写入眼镜的 `/data/local/tmp/odji/analog.cmd`，可切换 DIGITAL ↔ ANALOG、显示/隐藏 ODJI 菜单、调谐 BAND/CH/MHz、扫描频道。fw 1600 上自研 UI 进程运行在 `su` SELinux 域，读不到 `/dev/input`，所以实体 5D/BACK 暂时不能驱动 ODJI 菜单；这条 Mac 控制通路是当前可用的替代入口。
+- **远程按键**：面板的 ↑↓←→/OK/BACK 和 `g3-analog --key up|down|left|right|enter|back` 会写
+  `/data/local/tmp/odji/key.cmd`；`mod_analog_menu` 用与物理键相同的 `am_input()` 处理，实测
+  `down -> 108`、`enter -> 28`、`BACK` 开合 ODJI 菜单。这样即使 su 域读不到事件设备，也能完整导航
+  ODJI 菜单。原厂“图传/UAV 切换”列表的 vtable 探针结果见 [docs/STATUS-MENU-MAP.md](docs/STATUS-MENU-MAP.md)。
 
 命令行等价：
 

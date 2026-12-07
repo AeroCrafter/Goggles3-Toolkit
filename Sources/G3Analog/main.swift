@@ -53,6 +53,7 @@ if let band = argumentValue("--analog-tune") {
     let f = parts.count > 2 ? Int(parts[2]) ?? 5865 : 5865
     exit(installer.setAnalogMode(true, band: b, channel: ch, freqMHz: f) ? 0 : 1)
 }
+if let key = argumentValue("--key") { exit(installer.sendKey(key) ? 0 : 1) }
 if args.contains("--analog-on") { exit(installer.setAnalogMode(true) ? 0 : 1) }
 if args.contains("--analog-off") { exit(installer.setAnalogMode(false) ? 0 : 1) }
 if args.contains("--analog-overlay-on") { exit(installer.showAnalogOverlay(true) ? 0 : 1) }

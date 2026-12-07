@@ -264,6 +264,12 @@ tools/analog/g3_analog_flash.py --source digital
   仅在手动 `touch /data/local/tmp/odji/menu-inject-on` 后启用，待定位 1600 的对象 vtable 与 stock 域启动方式后再开。
 - 实体 5D/BACK 的替代：App / `g3-analog --analog-on|--analog-off|--analog-tune` 通过 `analog.cmd` 控制，
   已在 1600 上验证 `mode=1 freq=5865 link=1 hsync=100`。
+- **远程按键桥**：`key.cmd` + `mod_analog_menu` 的 `am_input()`，实测 `down->108`、`enter->28`、
+  `BACK` 开合 overlay；同时修了 `was_on` 未更新导致的 `on: theme` 刷屏。`g3key.c` 的 uinput
+  注入需先 `UI_DEV_SETUP`（0x405c5503）再 `UI_DEV_CREATE`，本内核上已能创建设备；自研 UI 不枚举
+  新 event 节点，stock UI 才可能收到。
+- 原厂 UAV 切换列表的 vtable 探针 map 见 `docs/STATUS-MENU-MAP.md`（`UavSwitchItemMenuDataSource`
+  Size/At = slot 11/12；`PlayerRadioGroupMenu` = 11/12）。
 
 ## 8. 眼镜工具箱与开机持久化
 

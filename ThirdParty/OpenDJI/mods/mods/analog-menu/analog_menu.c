@@ -56,6 +56,7 @@
 #define AM_DIR        "/data/local/tmp/odji"
 #define AM_FLAG_ON    AM_DIR "/analog-on"
 #define AM_FLAG_TOUCH AM_DIR "/analog-touch"
+#define AM_KEY_CMD    AM_DIR "/key.cmd"
 #define AM_CONF_FILE  AM_DIR "/analog.conf"
 #define AM_CMD_FILE   AM_DIR "/analog.cmd"
 #define AM_STATUS     AM_DIR "/analog.status"
@@ -2158,6 +2159,50 @@ static void *am_worker(void *arg)
         }
         if (on && g_ui.scan_running && ms > g_ui.scan_start + 8000)
             g_ui.scan_running = 0;
+
+        /* Host remote keys: adb writes /data/local/tmp/odji/key.cmd.  The su
+         * domain cannot read /dev/input, so this is the reliable way to drive
+         * the overlay from the Mac.  BACK toggles the overlay; arrows/OK are
+         * fed to the same am_input() the evdev path uses. */
+        {
+            int kfd = open(AM_KEY_CMD, O_RDONLY);
+            if (kfd >= 0) {
+                char kb[512];
+                ssize_t kn = read(kfd, kb, sizeof kb - 1);
+                close(kfd);
+                unlink(AM_KEY_CMD);
+                if (kn > 0) {
+                    kb[kn] = 0;
+                    char *line = kb;
+                    while (*line) {
+                        char *nl = line;
+                        while (*nl && *nl != '\n' && *nl != '\r') nl++;
+                        char saved = *nl;
+                        *nl = 0;
+                        am_log("key.cmd raw=%s on=%d", line, on);
+                        if (strstr(line, "back") || strstr(line, "home")) {
+                            if (access(AM_FLAG_ON, F_OK) == 0) unlink(AM_FLAG_ON);
+                            else { int f = open(AM_FLAG_ON, O_WRONLY | O_CREAT | O_TRUNC, 0666); if (f >= 0) close(f); }
+                            am_log("key.cmd BACK -> overlay toggle");
+                        } else if (on) {
+                            int k = 0;
+                            if (strstr(line, "up")) k = 103;
+                            else if (strstr(line, "down")) k = 108;
+                            else if (strstr(line, "left")) k = 105;
+                            else if (strstr(line, "right")) k = 106;
+                            else if (strstr(line, "enter") || strstr(line, "ok")) k = 28;
+                            if (k) {
+                                int r = am_input(&g_ui, &g_set, &g_st, k, ms, g_theme_count);
+                                am_handle_result(r);
+                                am_log("key.cmd %s -> key %d", line, k);
+                            }
+                        }
+                        if (!saved) break;
+                        line = nl + 1;
+                    }
+                }
+            }
+        }
         am_paint(on, was_on);
 
         if (on) {
@@ -2259,6 +2304,7 @@ static void *am_worker(void *arg)
             close(fdt);
             fdt = -1;
         }
+        was_on = on;
         struct timespec ts = {0, 10 * 1000 * 1000};
         nanosleep(&ts, NULL);
     }

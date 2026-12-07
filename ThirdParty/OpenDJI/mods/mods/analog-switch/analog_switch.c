@@ -53,6 +53,8 @@ static int as_is_ui(void)
 
 static const char *const CAND_VTABLES[] = {
     "__vmt_DuStatusMenuUavSwitchDataSource",
+    "__vmt_DuStatusMenuUavSwitchItemMenuDataSource",
+    "__vmt_DuStatusMenuUavSwitchItemProvider",
     "__vmt_DuStatusMenuUavSwitchButton",
     "__vmt_DuStatusMenuUavSwitchIndexedImageMenuItem",
     "__vmt_DuMenuItemsDataSourcePlayerRadioGroupMenu",
@@ -78,6 +80,11 @@ static const char *const CAND_METHODS[] = {
     "DuStatusMenuUavSwitchDataSource_OnSetToSetUavType",
     "DuStatusMenuUavSwitchDataSource_getIndexOfUAVTypeInLUT",
     "DuStatusMenuUavSwitchDataSource_ConfigLUT",
+    "DuStatusMenuUavSwitchItemMenuDataSource_Size",
+    "DuStatusMenuUavSwitchItemMenuDataSource_At",
+    "DuStatusMenuUavSwitchItemMenuDataSource__ReInit",
+    "DuStatusMenuUavSwitchItemProvider__Init",
+    "DuStatusMenuUavSwitchRadioGroupMenuItem__Init",
     "DuStatusMenuUavSwitchDataSource_DismissCurrentMenu",
     "DuStatusMenuUavSwitchButton_activateAction",
     "DuStatusMenuStatusMenuDataSource_Size",
