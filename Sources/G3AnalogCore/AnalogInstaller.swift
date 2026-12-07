@@ -393,12 +393,16 @@ public final class AnalogInstaller: @unchecked Sendable {
     /// Bring the init-managed stock UI back (upstream-proven property trigger).
     private func restoreStockUI() -> Bool {
         _ = adbShell("setprop dji.glasses_service 1; sleep 3")
-        var r = adbShell("pidof dji_glasses")
-        if r.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            _ = adbShell("setprop ctl.start dji_glasses; sleep 2")
-            r = adbShell("pidof dji_glasses")
-        }
-        return !r.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // The stock service runs in a different SELinux domain; pidof from the
+        // su shell can be empty even when init reports it running.  Accept
+        // either signal.
+        let pid = adbShell("pidof dji_glasses").output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let svc = adbShell("getprop init.svc.dji_glasses").output.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !pid.isEmpty || svc == "running" { return true }
+        _ = adbShell("setprop ctl.start dji_glasses; sleep 2")
+        let pid2 = adbShell("pidof dji_glasses").output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let svc2 = adbShell("getprop init.svc.dji_glasses").output.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !pid2.isEmpty || svc2 == "running"
     }
 
     /// Stop our daemon and return the goggles to the stock UI.
