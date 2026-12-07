@@ -204,9 +204,17 @@ static void as_analog_action(void *user)
 }
 
 /* ---------- Size() hook: returns live count + 1 ---------- */
+static void as_cache_ds(void *ds)
+{
+    char b[32];
+    int n = snprintf(b, sizeof b, "%lx\n", (unsigned long)ds);
+    int fd = open(AS_DIR "/ds-ptr", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd >= 0) { write(fd, b, n); close(fd); }
+}
+
 static int as_hook_size(void *ds)
 {
-    (void)ds;
+    if (ds) as_cache_ds(ds);
     if (!g_autoobj) return 0;
     int n = *(int *)((char *)g_autoobj + AUTO_COUNT_OFF);
     if (n < 0 || n > 64) return 0;
@@ -215,47 +223,35 @@ static int as_hook_size(void *ds)
     return n + 1;
 }
 
-/* ---------- At() hook: pass-through + capture the extra row only ---------- */
+/* ---------- At() hook: build a private ANALOG row for index==count ---------- */
 static void *g_extra_item;
+typedef void *(*fn_copydata)(void *);
+static fn_copydata g_copydata;
 
 static void *as_hook_at(void *ds, int index)
 {
     int count = g_autoobj ? *(int *)((char *)g_autoobj + AUTO_COUNT_OFF) : -1;
-    if (index == count && g_at) {
-        /* Show one more row: let the ORIGINAL At() build a genuine item for
-         * index == live count.  The auto object has a 13-entry type LUT and the
-         * count field only masks rows, so this yields a fully initialised stock
-         * item (no cloning, no fake object). */
-        void *item = g_at(ds, index);
-        as_log("extra row index=%d item=%p", index, item);
-        if (item) {
-            g_extra_item = item;
-            void **vt = *(void ***)item;
-            void *setcap = vt ? vt[0x1b0 / 8] : 0;
-            as_log("extra item vptr=%p caption-setter=%p", vt, setcap);
-            if (setcap) {
-                void *str = g_newstr ? g_newstr("ANALOG") : 0;
-                if (str) {
-                    ((void (*)(void *, void *))setcap)(item, str);
-                    as_log("extra item caption set to ANALOG");
-                }
-            }
-            if (g_setact) {
-                g_setact(item, (void *)as_analog_action, 0);
-                as_log("extra item activation set");
-            }
-            if (odji_flag_enabled(AS_DIR "/capset-on") && g_newstr) {
-                void (*setcap)(void *, void *) =
-                    (void (*)(void *, void *))dlsym((void *)0, "MxBindableMenuItem_OnSetCaption");
-                void *str = g_newstr("ANALOG");
-                as_log("OnSetCaption=%p str=%p", (void *)setcap, str);
-                if (setcap && str) {
-                    setcap(item, str);
-                    as_log("extra item caption set via OnSetCaption");
-                }
+    if (index == count && g_at && g_copydata && g_newstr) {
+        if (g_extra_item) {           /* reuse: At() may be called on every redraw */
+            return g_extra_item;
+        }
+        /* Rows are MxBindableMenuItemData objects EMBEDDED in the data source
+         * object; returning the same embedded object twice breaks the list.
+         * Make a private deep copy of the last real row instead, and replace
+         * its caption string (data+0x80) with our own label. */
+        void *tmpl = g_at(ds, count - 1);
+        if (tmpl) {
+            void *copy = g_copydata(tmpl);
+            as_log("extra row: tmpl=%p copy=%p", tmpl, copy);
+            if (copy) {
+                void *label = g_newstr("ANALOG");
+                void *sub = g_newstr("5.8G ANALOG VRX");
+                if (label) *(void **)((char *)copy + 0x80) = label;
+                if (sub) *(void **)((char *)copy + 0x88) = sub;
+                g_extra_item = copy;
+                return copy;
             }
         }
-        return item;
     }
     return g_at ? g_at(ds, index) : 0;
 }
@@ -269,7 +265,8 @@ static int as_setup(void)
     g_setcap  = (fn_setcap)dlsym((void *)0, "MxBindableMenuItem_OnSetCaption");
     g_setact  = (fn_setact)dlsym((void *)0, "MxBindableMenuItem_OnSetOnActivate");
     fn_getauto getauto = (fn_getauto)dlsym((void *)0, "EwGetAutoObject");
-    if (!size_fn || !at_fn || !getauto || !g_newstr || !g_setcap) {
+    g_copydata = (fn_copydata)dlsym((void *)0, "MxBindableMenuItemData_CreateCopy");
+    if (!size_fn || !at_fn || !getauto || !g_newstr || !g_setcap || !g_copydata) {
         as_log("missing symbols size=%p at=%p auto=%p str=%p cap=%p",
                size_fn, at_fn, getauto, g_newstr, g_setcap);
         return 0;
