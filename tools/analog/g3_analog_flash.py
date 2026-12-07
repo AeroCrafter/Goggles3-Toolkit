@@ -314,7 +314,7 @@ def start_daemon() -> None:
 def inject_ui() -> bool:
     """Session injection: stop init's dji_glasses, relaunch it with the loader."""
     preload = f"{LOADER} {MODS_DIR}/mod_display_hook.so"
-    adb_shell(f"setprop ctl.stop {UI_SVC} 2>/dev/null; sleep 1; "
+    adb_shell(f"setprop dji.glasses_service 0 2>/dev/null; setprop ctl.stop {UI_SVC} 2>/dev/null; sleep 1; "
               f"p=$(pidof {UI_SVC}); [ -n \"$p\" ] && kill $p; sleep 2; "
               f"ODJI_MODS_DIR={MODS_DIR} LD_PRELOAD='{preload}' "
               f"setsid {UI_BIN} -g -f >{DEV_ODJI}/ui.log 2>&1 </dev/null & "
@@ -373,6 +373,36 @@ def status() -> int:
     return 0
 
 
+def restore() -> bool:
+    """Stop the SDR daemon, hand the RF front end back to stock, restart stock UI."""
+    print("[restore] stopping s2_sdr_daemon and clearing UI flags…")
+    adb_shell("pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.5; "
+              f"rm -f {DEV_ODJI}/analog-on {DEV_ODJI}/overlay-on {DEV_ODJI}/analog.cmd")
+    r = adb("shell", "/data/local/tmp/s2_usb3_ctl restore 2>&1")
+    if r.stdout.strip():
+        print("  " + r.stdout.strip())
+    if r.returncode != 0:
+        print("[restore] CMD_RESTORE_DIGITAL unavailable; resetting Sparrow2 via gpio0…")
+        adb_shell("setprop dji.sdrs_agent_service 0; sleep 0.4; "
+                  "echo 0 > /sys/class/gpio/gpio0/value 2>/dev/null; sleep 0.3; "
+                  "echo 1 > /sys/class/gpio/gpio0/value 2>/dev/null; sleep 1; "
+                  "setprop dji.sdrs_agent_service 1")
+    print("[restore] restarting stock dji_glasses…")
+    # Upstream-proven trigger is the init property; ctl.start alone does not
+    # revive the stopped service on this build.
+    adb_shell("setprop dji.glasses_service 1; sleep 3")
+    out = adb_shell("pidof dji_glasses")
+    if not out.strip():
+        adb_shell("setprop ctl.start dji_glasses; sleep 2")
+        out = adb_shell("pidof dji_glasses")
+    if not out.strip():
+        print("  failed; power-cycle the goggles to fully restore stock state")
+        return False
+    print("  stock UI running (pid " + out.strip().split()[0] + ")")
+    print("  SDR hook still lives in volatile RAM; power-cycle for 100% stock.")
+    return True
+
+
 def build_payload() -> int:
     """Rebuild prebuilt artifacts from the vendored MIT sources (optional)."""
     script = REPO / "scripts" / "build-analog-payload.sh"
@@ -384,11 +414,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--duml-only", action="store_true", help="only enable ADB via DUML")
     ap.add_argument("--no-scan", action="store_true", help="skip the 47-channel scan")
     ap.add_argument("--status", action="store_true", help="print live device/daemon status")
+    ap.add_argument("--restore", action="store_true", help="stop SDR daemon and restore stock UI")
     ap.add_argument("--build", action="store_true", help="rebuild device payload from vendored sources")
     args = ap.parse_args(argv)
 
     if args.status:
         return status()
+    if args.restore:
+        return 0 if restore() else 1
     if args.build:
         rc = build_payload()
         if rc != 0:

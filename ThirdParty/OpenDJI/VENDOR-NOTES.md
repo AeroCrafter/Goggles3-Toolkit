@@ -26,7 +26,11 @@ this directory are copied unmodified except where noted below.
      `4M` suffix and prints its `N+0 records` summary to stdout, which polluted the backup image);
    - restore writes use `dd ... bs=1048576` (numeric block size accepted by toybox `dd`).
    No other logic changed; all gates intact.
-2. No source changes to `sdr/`, `mods/`, or `tools/adb_enable.py`.
+2. `sdr/s2_sdr_daemon.c` — extended `analog.status` telemetry for the host panel:
+   added `mode=` (0 digital / 1 analog / 2 scan), `freq_mhz=`, `hsync=` and `cvbs=`
+   (FM-CVBS video-lock flag) fields. Only the status writer and its call sites were
+   touched; streaming, DSP and RF control code is unchanged.
+3. No other source changes to `sdr/`, `mods/`, or `tools/adb_enable.py`.
 
 ## Provenance of the verified device state
 

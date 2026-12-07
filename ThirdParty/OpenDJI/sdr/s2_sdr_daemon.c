@@ -750,9 +750,15 @@ static void update_scan_mask_hex(void)
 }
 
 /* ---- Write atomic /data/local/tmp/odji/analog.status ---- */
+/* Extended live state for host status panels (added by Goggles3-Toolkit). */
+static int g_st_mode = 0;   /* 0=digital, 1=analog, 2=scan */
+static u32 g_st_freq = 0u;
+static u32 g_st_hsync = 0u;
+static int g_st_cvbs = 0;
+
 static void write_analog_status(int link, s32 signal_db, u32 frames, u32 uptime_s)
 {
-    char buf[512], *p = buf;
+    char buf[640], *p = buf;
     s32 tc = read_soc_temp_c();
     p = buf_str(p, "link=");      p = buf_u64(p, (u64)(link ? 1 : 0)); p = buf_str(p, "\n");
     p = buf_str(p, "armed=0\n");
@@ -765,6 +771,10 @@ static void write_analog_status(int link, s32 signal_db, u32 frames, u32 uptime_
     p = buf_str(p, "air_sw=s2-ap-hook-b4\n");
     p = buf_str(p, "air_hw=Sparrow2-RXDFE\n");
     p = buf_str(p, "scan_mask="); p = buf_str(p, g_scan_mask_hex);     p = buf_str(p, "\n");
+    p = buf_str(p, "mode=");      p = buf_u64(p, (u64)g_st_mode);      p = buf_str(p, "\n");
+    p = buf_str(p, "freq_mhz=");  p = buf_u64(p, g_st_freq);           p = buf_str(p, "\n");
+    p = buf_str(p, "hsync=");     p = buf_u64(p, g_st_hsync);          p = buf_str(p, "\n");
+    p = buf_str(p, "cvbs=");      p = buf_u64(p, (u64)g_st_cvbs);      p = buf_str(p, "\n");
     write_file_atomic(PATH_ANALOG_TMP, PATH_ANALOG_ST, buf, (size_t)(p - buf));
 }
 
@@ -1114,6 +1124,7 @@ int c_main(int argc, char **argv)
                    &rsp, g_iq_buf, sizeof(g_iq_buf), 4000) == 0) {
             bdb = process_iq_frame(g_iq_buf, rsp.len, 0u, 0, &hsync, &cvbs_ok);
         }
+        g_st_mode = 2; g_st_freq = BAND_FREQ[bb][bc]; g_st_hsync = hsync; g_st_cvbs = cvbs_ok;
         render_canvas(1u, BAND_FREQ[bb][bc], BAND_NAMES[bb], bc + 1u, bdb, 0u, hsync, 1u, cvbs_ok);
         if (ppm_out) save_canvas_ppm(ppm_out);
         write_analog_status(bdb > -80 ? 1 : 0, bdb, 1u, (u32)((now_us() - t_start) / 1000000ULL));
@@ -1141,6 +1152,7 @@ int c_main(int argc, char **argv)
                 sleep_ms(35);
             }
             if (f_dbm > dbm || f == 1u) dbm = f_dbm;
+            g_st_mode = 1; g_st_freq = test_freq; g_st_hsync = hsync; g_st_cvbs = cvbs_ok;
             render_canvas(1u, test_freq, "A", 4u, dbm, 1u, hsync, f, cvbs_ok);
         }
         if (ppm_out) save_canvas_ppm(ppm_out);
@@ -1181,6 +1193,7 @@ int c_main(int argc, char **argv)
             sys_close((int)cfd);
         }
     }
+    g_st_mode = 0; g_st_freq = cur_freq;
     write_analog_status(0, cur_dbm, 0u, 0u);
 
     for (;;) {
@@ -1244,10 +1257,12 @@ int c_main(int argc, char **argv)
                                 s2_cmd(fd, CMD_SET_BW, 4u, 0, 0, 0, &rsp, &rb, 4u, 3000);
                                 s2_cmd(fd, CMD_TUNE_5G, nf, 0, 0, 0, &rsp, tres, sizeof(tres), 3000);
                                 cur_mode = 1;
+                                g_st_mode = 1; g_st_freq = cur_freq;
                                 mset(g_psd_peak, 0, sizeof(g_psd_peak));
                             }
                         } else if (starts_with(line, "set-mode digital")) {
                             cur_mode = 0;
+                            g_st_mode = 0; g_st_hsync = 0u; g_st_cvbs = 0;
                             g_demod_inited = 0;
                             restore_digital_mode(fd);
                             render_canvas(0u, cur_freq, BAND_NAMES[cur_band], cur_ch, -110, cur_ant, 0u, ++frames, 0);
@@ -1261,6 +1276,7 @@ int c_main(int argc, char **argv)
                                 u32 tres[2] = {0};
                                 s2_cmd(fd, CMD_TUNE_5G, nf, 0, 0, 0, &rsp, tres, sizeof(tres), 3000);
                             }
+                            g_st_mode = 2; g_st_freq = cur_freq; g_st_hsync = hsync; g_st_cvbs = 0;
                             render_canvas(cur_mode ? 1u : 2u, cur_freq, BAND_NAMES[cur_band], cur_ch,
                                           cur_dbm, cur_ant, hsync, ++frames, 0);
                         } else if (starts_with(line, "set-antenna ")) {
@@ -1292,6 +1308,7 @@ int c_main(int argc, char **argv)
                 int cvbs_ok = 0;
                 unroll_iq_buf(rsp.len, rsp.status);
                 cur_dbm = process_iq_frame(g_iq_buf, rsp.len, cur_ant, 1, &hsync, &cvbs_ok);
+                g_st_mode = 1; g_st_freq = cur_freq; g_st_hsync = hsync; g_st_cvbs = cvbs_ok;
                 if (cur_dbm > -75 || cvbs_ok) {
                     frames++;
                     render_canvas(1u, cur_freq, BAND_NAMES[cur_band], cur_ch, cur_dbm, cur_ant, hsync, frames, cvbs_ok);
@@ -1310,6 +1327,7 @@ int c_main(int argc, char **argv)
         } else {
             /* Digital mode: lightweight idle poll + periodic status heartbeat */
             static u32 idle_ticks;
+            g_st_mode = 0;
             if ((++idle_ticks % 20u) == 0u) {
                 write_analog_status(0, -110, frames, (u32)((now_us() - t_start) / 1000000ULL));
             }

@@ -69,9 +69,12 @@ recon/venv/bin/python tools/analog/g3_analog_flash.py --duml-only
 
 侧边栏 **模拟接收（内部 SDR）** 面板：
 
-- 实时显示：ADB/root、固件版本、SDR 守护进程、link/信号/帧数、UI 模组加载数、最近扫描命中；
+- 实时显示：ADB/root、固件版本、SDR 守护进程（模式/频率/信号/帧数）、**模拟画面锁定状态**
+  （`cvbs`/行同步）、UI 模组加载数、最近扫描命中；
 - **一键安装模拟接收**：自动完成「（必要时）DUML 开 ADB → 部署 → Sparrow2 可逆刷入 → 守护进程 → UI 注入 → 扫描」；
-- **恢复原厂**：停守护进程并把 `dji_glasses` 换回原厂实例；
+- **恢复原厂**：停守护进程 → `s2_usb3_ctl restore`（或 gpio0 复位 Sparrow2）→
+  `setprop dji.glasses_service 1` 拉起原厂 UI（已改为上游验证过的属性触发方式；不要用
+  `ctl.start`，它不会复活已停止的一次性服务）；
 - **安装日志** 折叠面板可看完整过程。
 
 App 需要系统 Python 3.8+（macOS 自带 `/usr/bin/python3` 即可，仅一次性 bringup 脚本使用；DUML
@@ -171,3 +174,13 @@ Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
    然后从纯原厂状态跑 `tools/analog/g3_analog_flash.py` 或 App 按钮，验证 DUML→ADB→bringup 一次通。
 3. fw 1600 的 `menu-inject`（侧边栏 ODJI 行）与 `input-guard`（按键接管）偏移适配；当前用 BACK 长按替代。
 4. App 内加「插上眼镜自动安装」菜单栏常驻模式（对应 OpenDJI `field_daemon.py` 的思路，纯 Mac 侧实现）。
+5. fw 1600 的 `menu-inject`/`input-guard` 偏移（需从 `/system` 拉 `libew_gls.so` 重新定位）。
+
+## 9. 运行注意（实测教训）
+
+- **不要在校验缺失时反复杀 UI**：本项目的 UI 是 init 服务；注入/恢复必须用
+  `setprop dji.glasses_service 0/1` + `ctl.stop/start` 组合，否则可能出现 UI 全停、
+  USB 重新枚举需要重新打开眼镜 OTG 的情况。
+- 若眼镜从 Mac 上“消失”（USB 不再枚举）：给眼镜**断电重启**，开机后进入
+  **设置 → 关于 → OTG 有线连接** 确认 USB 通路开启，然后重新点 App 一键安装。
+  所有 SDR 改动都在易失内存，重启即回到 100% 原厂。

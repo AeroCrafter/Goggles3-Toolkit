@@ -44,6 +44,9 @@ public final class AnalogInstaller: @unchecked Sendable {
         public var signalDB: Int?
         public var frames: Int?
         public var frequencyMHz: Int?
+        public var mode: Int?
+        public var hsync: Int?
+        public var cvbs = false
         public var lastScanHit = ""
         public var updatedAt = Date.distantPast
 
@@ -304,7 +307,7 @@ public final class AnalogInstaller: @unchecked Sendable {
 
         log("[4/5] 注入 dji_glasses UI 模组…")
         let preload = "/data/local/tmp/odji/libodji_loader.so /data/local/tmp/odji/mods/mod_display_hook.so"
-        adbShell("setprop ctl.stop dji_glasses 2>/dev/null; sleep 1; "
+        adbShell("setprop dji.glasses_service 0 2>/dev/null; setprop ctl.stop dji_glasses 2>/dev/null; sleep 1; "
                  + "p=$(pidof dji_glasses); [ -n \"$p\" ] && kill $p; sleep 2; "
                  + "ODJI_MODS_DIR=/data/local/tmp/odji/mods LD_PRELOAD='\(preload)' "
                  + "setsid /system/bin/dji_glasses -g -f >/data/local/tmp/odji/ui.log 2>&1 </dev/null & "
@@ -329,11 +332,28 @@ public final class AnalogInstaller: @unchecked Sendable {
             log("眼镜未以 ADB 模式连接（可能已经是原厂状态）。")
             return true
         }
-        adbShell("pkill -x s2_sdr_daemon 2>/dev/null; rm -f /data/local/tmp/odji/analog-on "
-                 + "/data/local/tmp/odji/overlay-on /data/local/tmp/odji/analog.cmd")
-        let r = adbShell("setprop ctl.start dji_glasses; sleep 2; pidof dji_glasses")
+        adbShell("pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.5; "
+                 + "rm -f /data/local/tmp/odji/analog-on /data/local/tmp/odji/overlay-on /data/local/tmp/odji/analog.cmd")
+        // CMD_RESTORE_DIGITAL: hand the RF front end back to the stock hopping/scan setup.
+        let restoreCtl = adbShell("/data/local/tmp/s2_usb3_ctl restore 2>&1")
+        if !restoreCtl.output.isEmpty { log("SDR restore: " + restoreCtl.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        if restoreCtl.status != 0 {
+            log("直接 restore 失败，改用 gpio0 复位 Sparrow2…")
+            adbShell("setprop dji.sdrs_agent_service 0; sleep 0.4; "
+                     + "echo 0 > /sys/class/gpio/gpio0/value 2>/dev/null; sleep 0.3; "
+                     + "echo 1 > /sys/class/gpio/gpio0/value 2>/dev/null; sleep 1; "
+                     + "setprop dji.sdrs_agent_service 1")
+        }
+        // The upstream-proven stock-UI restore trigger is the init property
+        // `dji.glasses_service=1` (not ctl.start on the stopped service).
+        _ = adbShell("setprop dji.glasses_service 1; sleep 3")
+        var r = adbShell("pidof dji_glasses")
+        if r.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            _ = adbShell("setprop ctl.start dji_glasses; sleep 2")
+            r = adbShell("pidof dji_glasses")
+        }
         guard r.status == 0, !r.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            log("恢复原厂 UI 失败：可以给眼镜断电重启（所有改动都会消失）。")
+            log("恢复原厂 UI 失败：请在眼镜上重新打开 OTG 或断电重启（所有改动都会消失）。")
             return false
         }
         log("已恢复原厂 UI。SDR hook 仍驻留内存，断电重启后完全消失。")
@@ -367,6 +387,10 @@ public final class AnalogInstaller: @unchecked Sendable {
             case "link": s.link = Int(value)
             case "signal_db": s.signalDB = Int(value)
             case "frames": s.frames = Int(value)
+            case "freq_mhz": s.frequencyMHz = Int(value)
+            case "mode": s.mode = Int(value)
+            case "hsync": s.hsync = Int(value)
+            case "cvbs": s.cvbs = (value == "1")
             default: break
             }
         }
@@ -380,8 +404,19 @@ public final class AnalogInstaller: @unchecked Sendable {
     public func statusSummary(_ s: Status) -> String {
         if !s.adbPresent { return "眼镜未连接 ADB（原厂或未安装）。" }
         let signal = s.signalDB.map { "\($0) dBm" } ?? "-"
+        let mode = ["digital", "analog", "scan"][safe: s.mode ?? 0] ?? "-"
+        let freq = s.frequencyMHz.map { " \($0) MHz" } ?? ""
         return "设备 \(s.device) · fw \(s.build) · root \(s.root ? "是" : "否") · "
             + "守护进程 \(s.daemonRunning ? "运行" : "停止") · UI \(s.uiRunning ? "注入" : "原厂") · "
-            + "link \(s.link.map(String.init) ?? "-") · 信号 \(signal)"
+            + "\(mode)\(freq) · link \(s.link.map(String.init) ?? "-") · 信号 \(signal) · "
+            + "画面\(s.cvbs ? "锁定" : "未锁定")"
+    }
+}
+
+public extension Array {
+    /// Bounds-checked access used by the status/UI formatting helpers.
+    subscript(safe index: Int) -> Element? {
+        guard index >= 0, index < count else { return nil }
+        return self[index]
     }
 }

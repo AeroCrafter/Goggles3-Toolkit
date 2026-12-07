@@ -174,8 +174,13 @@ struct AnalogPanel: View {
                 row("固件 \(model.status.build) · root \(model.status.root ? "已获取" : "无")",
                     ok: model.status.root)
                 row("SDR 守护进程 \(model.status.daemonRunning ? "运行中" : "未运行")"
-                    + signalText,
+                    + modeText + signalText,
                     ok: model.status.daemonRunning && (model.status.link ?? 0) == 1)
+                if model.status.daemonRunning {
+                    row("模拟画面 \(model.status.cvbs ? "已锁定（有视频）" : "未锁定")"
+                        + (model.status.hsync.map { " · 行同步 \($0)" } ?? ""),
+                        ok: model.status.cvbs)
+                }
                 row("眼镜 UI \(model.status.uiRunning ? "已注入模组" : "原厂") · 模组记录 \(model.status.modsLoaded)",
                     ok: model.status.modsLoaded > 0)
                 if !model.status.lastScanHit.isEmpty {
@@ -186,6 +191,13 @@ struct AnalogPanel: View {
                 }
             }
         }
+    }
+
+    private var modeText: String {
+        let modes = ["digital", "analog", "scan"]
+        let mode = modes[safe: model.status.mode ?? 0] ?? ""
+        let freq = model.status.frequencyMHz.map { " \($0) MHz" } ?? ""
+        return mode.isEmpty ? "" : " · \(mode)\(freq)"
     }
 
     private var signalText: String {
