@@ -42,7 +42,7 @@ INJECTOR = f"{DEV}/g3inject"
 ADB = os.environ.get("ADB", "adb")
 VENV_PY = REPO / "recon" / "venv" / "bin" / "python"
 PYTHON = str(VENV_PY) if VENV_PY.is_file() else sys.executable
-SAFE_MODS = ["mod_analog_switch.so", "mod_analog_overlay.so", "mod_mute.so", "mod_screencap.so", "mod_probe.so"]
+SAFE_MODS = ["mod_analog_overlay.so", "mod_mute.so", "mod_screencap.so", "mod_probe.so"]  # analog-switch row hook disabled until crash-safe
 
 
 def sh(cmd: str, timeout: float = 180.0) -> str:
