@@ -20,6 +20,20 @@
 
 原厂固件不支持模拟接收。App 提供打开 DJI Assistant 2 的官方固件管理入口。[DJI Goggles 3 下载中心](https://www.dji.com/goggles-3/downloads)
 
+## 模拟图传基带验证
+
+`g3-iq-decode` 接收已调到目标频道的单路宽带 FM 基带采样。输入是交错排列的有符号 8 位 I/Q，采样率用 Hz 指定，建议从 20 MS/s 开始。解码器通过相邻 I/Q 样本的相位差做 FM 鉴频，利用行同步跟踪行周期，通过场同步定位图像。叠在 CVBS 上的 OSD 随图像一起恢复。[ITU-R BT.470 模拟电视规范](https://www.itu.int/rec/R-REC-BT.470)
+
+```sh
+swift build -c release --product g3-iq-decode
+"$(swift build -c release --show-bin-path)/g3-iq-decode" pal 20000000 < capture.cs8 > preview.y4m
+ffmpeg -i preview.y4m -pix_fmt yuv420p preview.mp4
+```
+
+可选择 `pal` 或 `ntsc`。如果采样的 FM 极性相反，在采样率后加 `--invert`。输出为 1920×1080 灰度 YUV4MPEG2，保留居中的 4:3 图像。每场重采样为一帧，PAL 输出 50 帧/秒，NTSC 输出约 59.94 帧/秒。已用包含 OSD 标记的合成 I/Q 验证两种制式。
+
+G3 的认证测试列出了 5.8 GHz SDR 和 20 MHz 带宽。眼镜端仍需验证连续 I/Q 采集入口，以及能把新增帧交给显示和 USB 分享编码器的接口。当前工具在 Mac 上处理已有的 I/Q 采样。[Goggles 3 射频认证测试报告](https://fcc.report/FCC-ID/ss3tkgs323/7183119.pdf#page=9)
+
 ## 构建
 
 使用提供 Swift 6 的 Xcode 命令行工具。
