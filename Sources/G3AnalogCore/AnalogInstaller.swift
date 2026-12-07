@@ -48,6 +48,7 @@ public final class AnalogInstaller: @unchecked Sendable {
         public var root = false
         public var daemonRunning = false
         public var uiRunning = false
+        public var customUI = false
         public var modsLoaded = 0
         public var link: Int?
         public var signalDB: Int?
@@ -780,8 +781,15 @@ public final class AnalogInstaller: @unchecked Sendable {
         // The stock UI runs in dji_services; pidof from the su shell can be
         // empty even though init reports it running.
         s.uiRunning = !uiPid.isEmpty || uiSvc == "running"
-        let loaderLog = adbShell("tail -80 /data/local/tmp/odji/loader.log 2>/dev/null | grep -c 'mod loaded' || echo 0")
-        s.modsLoaded = Int(loaderLog.output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        // pidof sees the su-domain custom UI; the stock dji_services process is
+        // hidden from the su shell.  Only trust loader.log when the custom UI
+        // is actually alive, otherwise an old log makes the stock UI look
+        // injected.
+        s.customUI = !uiPid.isEmpty
+        if s.customUI {
+            let loaderLog = adbShell("tail -80 /data/local/tmp/odji/loader.log 2>/dev/null | grep -c 'mod loaded' || echo 0")
+            s.modsLoaded = Int(loaderLog.output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        }
         // Never show RF link/frequency from a previous daemon as if it were
         // current: analog.status is a file left behind by the last run.
         let statusText = s.daemonRunning
@@ -819,7 +827,7 @@ public final class AnalogInstaller: @unchecked Sendable {
         let mode = ["digital", "analog", "scan"][safe: s.mode ?? 0] ?? "-"
         let freq = s.frequencyMHz.map { " \($0) MHz" } ?? ""
         let sdr = s.sdrBuild.isEmpty ? "" : " · SDR \(s.sdrBuild)"
-        let ui = s.modsLoaded > 0 ? "注入 \(s.modsLoaded) 模组"
+        let ui = s.customUI ? "注入 \(s.modsLoaded) 模组"
             : (s.uiRunning ? "原厂运行" : "未运行")
         return "设备 \(s.device) · fw \(s.build)\(sdr) · root \(s.root ? "是" : "否") · "
             + "守护进程 \(s.daemonRunning ? "运行" : "停止") · UI \(ui) · "
