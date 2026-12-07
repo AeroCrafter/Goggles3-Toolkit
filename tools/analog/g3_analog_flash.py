@@ -307,7 +307,7 @@ def run_bringup() -> bool:
 
 def start_daemon() -> None:
     adb_shell("pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.3; "
-              f"nohup /data/local/tmp/s2_sdr_daemon --daemon >{DEV_ODJI}/sdr-daemon.log 2>&1 </dev/null & "
+              f"setsid /data/local/tmp/s2_sdr_daemon --daemon >{DEV_ODJI}/sdr-daemon.log 2>&1 </dev/null & "
               "sleep 2; ps -A | grep '[s]2_sdr_daemon'")
 
 

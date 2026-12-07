@@ -25,6 +25,8 @@
 | UI 模组 | `dji_glasses` 内 5/5 mod loaded | `docs/evidence/loader-mods.txt` |
 | App 一键安装 | App 面板点「一键安装模拟接收」两轮均成功（含一次完整重刷 + UI 重注入） | `docs/evidence/app-analog-panel.png` |
 | 守护进程 | `link=1 signal_db=-67 frames=>0` 持续更新 | `docs/evidence/analog-status.txt` |
+| **冷启动一键（纯原厂→刷好）** | 断电重启后无 ADB 的纯原厂机，点 App「一键安装模拟接收」：原生 DUML 4 秒内开出 root ADB → 自动跑完全部刷入/注入 | `docs/evidence/verify-20261207T141055Z/` |
+| 验收脚本 | `tools/analog/verify_install.py` 全项 PASS（root/daemon/UI/telemetry/scan/mods/canvas） | 同上（summary.txt） |
 
 > 环境里目前能收到的是 5.8 GHz 宽带信号（Wi-Fi/O4 类）；**要验证“模拟图传出画面”，需要把模拟 VTX 上电**，
 > 然后在眼镜 ANALOG 菜单里选对应频道（或让守护进程自动扫描锁定）。解调链路（FM 鉴频 + 行/场同步 + NTSC/PAL）
@@ -162,6 +164,18 @@ Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
   `python3 ThirdParty/OpenDJI/tools/safe-restore/safe_restore.py backup --out ~/goggles-backup`
   （本机已对 boot0/boot1/env/cali 等关键小分区做过双重校验备份）。
 
+### 2.2 用真实模拟 VTX 验收（雪花 → 出图）
+
+```sh
+# 后台盯台：每 2 秒轮询状态，主动扫 47 个模拟频道；一旦 cvbs=1 就抓画布存 PNG
+/usr/bin/python3 tools/analog/watch_vtx.py --minutes 40 --sweep
+```
+
+- VTX 上电后，`watch_vtx.py` 会在扫到对应频道时记录 `CVBS LOCKED` 并把画面存到
+  `docs/evidence/vtx-<UTC>/canvas-*.png`；
+- 没有 VTX 时状态是 `cvbs=0`（雪花/噪声）；`cvbs=1` 才是真实模拟视频锁定；
+- 也可以在眼镜 ODJI 菜单里手动 `DIGITAL → ANALOG` 选频道。
+
 ## 7. 固件 1600 兼容性备注
 
 - **可用**：SDR hook、RF 调谐/扫描/采集、`s2_sdr_daemon`、`display-hook`（找到并接管
@@ -192,6 +206,8 @@ Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
   所有 SDR 改动都在易失内存，重启即回到 100% 原厂。
 - App 安装流程现在带**渲染健康自检**：注入 UI 后 10 秒内 `frames=` 无增长会自动
   `s2_usb3_ctl restore` + 停守护进程 + 回滚原厂 UI，避免留下黑屏。
+- 安装结尾还有**守护进程监督**：发现 `s2_sdr_daemon` 没在跑就用 `setsid` 重启并复查，
+  避免"装完但守护进程被 adb 会话回收"的半配置状态。
 - 只读分区备份（`~/goggles-backup`）：本轮已把 boot0/boot1/env/cali/factory/tos/scp/normal/
   normal_2/vendor_2 等 17 个分区做了双重校验备份；`system`/`vendor`（当前槽）因设备在备份中
   掉线未完成，设备恢复后会重跑 `--full`。
