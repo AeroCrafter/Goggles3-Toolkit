@@ -19,7 +19,7 @@ let resourcesPath = argumentValue("--resources")
     ?? ""
 
 guard !resourcesPath.isEmpty else {
-    FileHandle.standardError.write(Data("usage: g3-analog --resources <dir> [--install|--status|--restore|--tools-status|--gps-off|--gps-on|--fcc-on|--fcc-off|--fcc-gps-off]\n".utf8))
+    FileHandle.standardError.write(Data("usage: g3-analog --resources <dir> [--install|--status|--restore|--tools-status|--gps-off|--gps-on|--fcc-on|--fcc-off|--fcc-gps-off|--reverse-shramko [--source test] [--seconds N]|--reverse-stop]\n".utf8))
     exit(2)
 }
 
@@ -55,6 +55,20 @@ if let band = argumentValue("--analog-tune") {
 }
 if let key = argumentValue("--key") { exit(installer.sendKey(key) ? 0 : 1) }
 if args.contains("--reverse-on") { exit(installer.setReverseCast(true) ? 0 : 1) }
+if args.contains("--reverse-shramko") {
+    let source = argumentValue("--source") ?? "test"
+    if let err = installer.startShramkoReverseCast(source: source) {
+        FileHandle.standardError.write(Data((err + "\n").utf8)); exit(1)
+    }
+    // stay in foreground until Ctrl-C or timeout
+    let limit = Double(argumentValue("--seconds") ?? "20") ?? 20
+    Thread.sleep(forTimeInterval: limit)
+    installer.stopShramkoReverseCast()
+    exit(0)
+}
+if args.contains("--reverse-stop") {
+    installer.stopShramkoReverseCast(); exit(0)
+}
 if args.contains("--reverse-off") { exit(installer.setReverseCast(false) ? 0 : 1) }
 if let path = argumentValue("--reverse-frame") {
     guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { exit(2) }

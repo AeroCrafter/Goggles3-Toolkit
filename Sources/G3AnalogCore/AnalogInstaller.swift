@@ -82,7 +82,7 @@ public final class AnalogInstaller: @unchecked Sendable {
     private var sdrURL: URL { resources.appendingPathComponent("sdr", isDirectory: true) }
     private var prebuiltURL: URL { resources.appendingPathComponent("prebuilt", isDirectory: true) }
     private var deviceURL: URL { resources.appendingPathComponent("device", isDirectory: true) }
-    private var shramkoURL: URL { resources.appendingPathComponent("shramko", isDirectory: true) }
+    private var shramkoURL: URL { resources.deletingLastPathComponent().appendingPathComponent("shramko", isDirectory: true) }
     private var reverseProcess: Process?
 
     // MARK: - Process helpers
