@@ -819,8 +819,10 @@ public final class AnalogInstaller: @unchecked Sendable {
         let mode = ["digital", "analog", "scan"][safe: s.mode ?? 0] ?? "-"
         let freq = s.frequencyMHz.map { " \($0) MHz" } ?? ""
         let sdr = s.sdrBuild.isEmpty ? "" : " · SDR \(s.sdrBuild)"
+        let ui = s.modsLoaded > 0 ? "注入 \(s.modsLoaded) 模组"
+            : (s.uiRunning ? "原厂运行" : "未运行")
         return "设备 \(s.device) · fw \(s.build)\(sdr) · root \(s.root ? "是" : "否") · "
-            + "守护进程 \(s.daemonRunning ? "运行" : "停止") · UI \(s.uiRunning ? "注入" : "原厂") · "
+            + "守护进程 \(s.daemonRunning ? "运行" : "停止") · UI \(ui) · "
             + "\(mode)\(freq) · link \(s.link.map(String.init) ?? "-") · 信号 \(signal) · "
             + "画面\(s.cvbs ? "锁定" : "未锁定")"
     }
