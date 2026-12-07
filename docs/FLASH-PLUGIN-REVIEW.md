@@ -1,7 +1,8 @@
 # Review: `tools/flash/install_plugin.sh` (before running disable-verity)
 
-Status: **do not run the current script yet**.  The plan/backups are good, but
-three things need fixing first; the first will make init ignore the injection.
+Status: the installer has been fixed in this commit (wrapper + one-line service
+patch + display-hook excluded from the loader mods).  It still requires the
+user's explicit confirmation before `--disable-verity`.
 
 ## 1. `setenv` is not valid in an `on property:` action
 
