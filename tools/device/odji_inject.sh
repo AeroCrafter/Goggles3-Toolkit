@@ -5,7 +5,8 @@
 #   setsid sh /data/local/tmp/odji_inject.sh </dev/null >/dev/null 2>&1 &
 #
 # Requires: SELinux permissive (tools/device/selinux_permissive.py), payload in
-# /data/local/tmp/odji (libodji_loader.so + mods/).  This is our own equivalent
+# /data/local/tmp/odji (libodji_loader.so + mod_display_hook.so at top level +
+# mods/ WITHOUT mod_display_hook.so, so the loader does not load it twice).  This is our own equivalent
 # of the natartos inject loop: the init service is stopped and the stock UI
 # binary is started by us with LD_PRELOAD, so the mods run inside a normally
 # initialised UI process.
@@ -33,7 +34,7 @@ P=$(pidof dji_glasses)
 sleep 1
 
 PRELOAD=""
-for so in "$DIR"/libodji_loader.so "$DIR"/mods/mod_display_hook.so; do
+for so in "$DIR"/libodji_loader.so "$DIR"/mod_display_hook.so; do
     [ -f "$so" ] && PRELOAD="${PRELOAD:+$PRELOAD }$so"
 done
 [ -z "$PRELOAD" ] && { log "no payload in $DIR"; exit 1; }
@@ -53,7 +54,10 @@ while true; do
     fi
     crashes=$((crashes + 1))
     if [ "$crashes" -ge $MAX_CRASHES ]; then
-        log "giving up after $crashes crashes"
+        log "giving up after $crashes crashes -> restoring stock UI"
+        stop dji_glasses 2>/dev/null
+        sleep 1
+        setprop dji.glasses_service 1
         break
     fi
     sleep 2
