@@ -197,6 +197,24 @@ adb shell 'tail -6 /data/local/tmp/odji/analog-menu.log'
 menu-inject 自适应改动下也已能成功 patch（`menu-inject.log` 尾部 `late vtable patch done`）。
 证据与日志：`docs/evidence/ui-menu-verify/`。
 
+### 2.4 无 VTX 的"雪花→画面"自测（合成 NTSC 视频）
+
+`tools/analog/selftest_cvbs.c` 会合成标准 NTSC 复合视频（行同步/场同步/消隐/8 级灰阶 + 移动白条），
+按 15.36 MSPS 做 FM 调制后喂给**设备端同一颗** `fm_cvbs_demod` 解调器，并把解码出的 640×360 ARGB
+画面写进眼镜正在显示的 canvas：
+
+```sh
+# 1) 让守护进程停手（digital 模式不写 canvas；不要 pkill，否则 Sparrow2 需要重新 bringup）
+adb shell 'echo "set-mode digital" >> /data/local/tmp/odji/analog.cmd'
+# 2) 推送并在眼镜上运行自测（持续输出画面，Ctrl-C/断电停止）
+adb push ThirdParty/OpenDJI/prebuilt/s2_cvbs_selftest /data/local/tmp/
+adb shell 'chmod 755 /data/local/tmp/s2_cvbs_selftest; setsid /data/local/tmp/s2_cvbs_selftest >/dev/null 2>&1 &'
+```
+
+真机结果：眼镜上显示 8 级灰阶 + 移动白条（**SDR→FM 鉴频→行/场同步→NTSC 解码→显示** 全链路工作），
+证据：[docs/evidence/selftest/](evidence/selftest/)（`on-device-canvas.png` 是眼镜实际显示内容，
+`host-demod.png` 是 Mac 端同源验证）。这说明没有 VTX 时补的是"信号源"，而不是解码/显示链路缺东西。
+
 ## 7. 固件 1600 兼容性备注
 
 - **可用**：SDR hook、RF 调谐/扫描/采集、`s2_sdr_daemon`、`display-hook`（找到并接管

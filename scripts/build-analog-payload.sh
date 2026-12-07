@@ -53,6 +53,10 @@ clang $CFLAGS_A64_HDR -O3 -Wall -Wextra -static -c "$SDR/s2_sdr_daemon.c" -o "$W
 clang $CFLAGS_A64_HDR -O3 -Wall -Wextra -static -c "$SDR/fm_cvbs_demod.c" -o "$WORK/fm.o"
 "$LLD" -flavor gnu -static -o "$WORK/s2_sdr_daemon" "$WORK/daemon.o" "$WORK/fm.o"
 
+# Synthetic CVBS self-test (host-verifiable on-device video path; no VTX needed)
+clang $CFLAGS_A64_HDR -O2 -Wall -Wextra -static -I "$SDR" -c "$ROOT/tools/analog/selftest_cvbs.c" -o "$WORK/selftest.o"
+"$LLD" -flavor gnu -static -o "$WORK/s2_cvbs_selftest" "$WORK/selftest.o" "$WORK/fm.o"
+
 clang $CFLAGS_A64 -O2 -Wall -fno-builtin -c "$SDR/die-usb/die_probe.c" -o "$WORK/die_probe.o"
 "$LLD" -flavor gnu -static --build-id=none -z noseparate-code -z max-page-size=4096 \
     -o "$WORK/die_probe" "$WORK/die_probe.o"
@@ -60,7 +64,7 @@ clang $CFLAGS_A64 -O2 -Wall -fno-builtin -c "$SDR/die-usb/die_probe.c" -o "$WORK
 cp "$WORK/s2_ap_hook_g3.bin" "$SDR/s2_ap_hook_g3.bin"
 cp "$WORK/s2_usb3_ctl" "$SDR/s2_usb3_ctl"
 cp "$WORK/s2_sdr_daemon" "$SDR/s2_sdr_daemon"
-cp "$WORK/s2_ap_hook_g3.bin" "$WORK/s2_usb3_ctl" "$WORK/s2_sdr_daemon" "$WORK/die_probe" "$PRE/"
+cp "$WORK/s2_ap_hook_g3.bin" "$WORK/s2_usb3_ctl" "$WORK/s2_sdr_daemon" "$WORK/die_probe" "$WORK/s2_cvbs_selftest" "$PRE/"
 chmod 755 "$PRE/s2_usb3_ctl" "$PRE/s2_sdr_daemon" "$PRE/die_probe"
 
 echo "== Android aarch64 UI mods (bionic) =="
