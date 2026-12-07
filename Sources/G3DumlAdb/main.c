@@ -141,6 +141,10 @@ static int probeLoop(void) {
     if (query != S_OK || iface == NULL) return 2;
 
     kr = (*iface)->USBInterfaceOpen(iface);
+    if (kr == kIOReturnExclusiveAccess || kr == kIOReturnBusy) {
+        IOReturn seize = (*iface)->USBInterfaceOpenSeize(iface);
+        if (seize == kIOReturnSuccess) kr = kIOReturnSuccess;
+    }
     if (kr != kIOReturnSuccess) {
         (*iface)->Release(iface);
         return 2;

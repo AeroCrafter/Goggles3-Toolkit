@@ -554,6 +554,12 @@ static int openLiveView(io_service_t service) {
         return 1;
     }
     status = (*interface)->USBInterfaceOpen(interface);
+    if (status == kIOReturnExclusiveAccess || status == kIOReturnBusy) {
+        /* macOS's CDC/RNDIS driver may claim the interface first; seize it
+         * for the user-client view instead of failing the screencast. */
+        IOReturn seize = (*interface)->USBInterfaceOpenSeize(interface);
+        if (seize == kIOReturnSuccess) status = kIOReturnSuccess;
+    }
     if (status != kIOReturnSuccess) {
         fprintf(stderr, "Could not open the USB video interface (0x%08x).\n", status);
         (*interface)->Release(interface);
