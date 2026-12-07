@@ -247,12 +247,12 @@ final class PreviewModel {
             } else {
                 switch usbStatus {
                 case 4: message = "USB 视频接口正在使用。请退出 DJI Assistant 2 或其他投屏工具。"
-                case 5: message = "找不到 USB 视频接口。请检查数据线并打开眼镜的 OTG 有线连接。"
+                case 5: message = "找不到 USB 视频接口。请检查数据线，并在眼镜里打开 OTG 有线连接 / Share Liveview。"
                 case 6: message = "检测到多副眼镜。请保留一副连接后重试。"
                 default:
                     message = decoderStatus != 0 && usbStatus == 0
                         ? "视频解码已停止。请重新开始投屏。"
-                        : "USB 会话已结束。请检查眼镜的 OTG 有线连接和图传分享设置。"
+                        : "USB 会话已结束。请检查眼镜的 OTG 有线连接和图传分享设置；如果 Mac 上出现了眼镜的可移动 SD 卡卷，说明眼镜在文件导出/存储模式，先在眼镜里退出该模式再投屏。"
                 }
             }
         }

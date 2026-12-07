@@ -89,6 +89,10 @@ struct FCCWizardView: View {
                 .font(.headline)
             Text("用读卡器把 microSD 卡插到 Mac，等 Finder 侧边栏出现这个卷。")
                 .foregroundStyle(.secondary)
+            Text("如果眼镜已经通过 USB 导出存储，Mac 侧边栏会直接出现眼镜的 SD 卷（如 /Volumes/1），选它即可，不用拔卡。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("重新检测", systemImage: "arrow.clockwise") { refreshVolumes() }
                     .controlSize(.small)

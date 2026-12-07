@@ -385,9 +385,9 @@ struct AnalogPanel: View {
                 Divider()
                 Label("FCC / HAM（microSD）", systemImage: "sdcard")
                     .font(.headline)
-                Button("FCC 写入向导（SD 卡插 Mac）") { model.openFCCWizard() }
+                Button("FCC 写入向导（SD 卡插 Mac / USB 存储模式）") { model.openFCCWizard() }
                     .buttonStyle(.borderedProminent)
-                Text("向导会一步步提示：断电取卡 → 插 Mac → 写 0 字节 ham_cfg_support → 推出 → 插回眼镜开机。固件会在开机时尝试读取；社区反馈部分 v01.00.1000 之后的固件可能忽略该文件，写入后请实测。")
+                Text("向导会一步步提示：断电取卡 → 插 Mac → 写 0 字节 ham_cfg_support → 推出 → 插回眼镜开机。如果眼镜已经通过 USB 导出存储（Mac 上出现可移动卷），向导里直接选该卷即可，不用拔卡。固件会在开机时尝试读取；社区反馈部分 v01.00.1000 之后的固件可能忽略该文件，写入后请实测。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
