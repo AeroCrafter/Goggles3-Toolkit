@@ -31,6 +31,7 @@
 #define RV_FRAME_W      1920
 #define RV_FRAME_H      1080
 #define RV_FRAME_BYTES  ((size_t)RV_FRAME_W * RV_FRAME_H * 4u)
+#define RV_ALIGNED_BYTES (8192u * RV_FRAME_H) /* fw1600: stride 8192, 0x870000 */
 #define RV_MAX_SURF     8
 #define RV_CANVAS_W     640u
 #define RV_CANVAS_H     360u
@@ -53,6 +54,7 @@ typedef struct {
 static volatile int g_run = 0;
 static pthread_t g_worker;
 static uint32_t *g_surfs[RV_MAX_SURF];
+static int g_strides[RV_MAX_SURF];
 static int g_nsurf = 0;
 static int (*g_repush)(void) = NULL;
 
@@ -80,21 +82,49 @@ static int rv_file_exists(const char *p)
     return stat(p, &st) == 0;
 }
 
+/* fw1600 maps the 1920x1080 frame buffer as many ~40 KB dmabuf VMAs and uses
+ * an 8192-byte scanline stride (0x870000 total).  Coalesce contiguous rw
+ * dmabuf/ion VMAs and accept either the compact or the aligned size. */
 static int rv_find_surfaces(void)
 {
     FILE *f = fopen("/proc/self/maps", "r");
     if (!f) return 0;
     g_nsurf = 0;
     char line[512];
-    while (fgets(line, sizeof line, f) && g_nsurf < RV_MAX_SURF) {
+    unsigned long run_lo = 0, run_hi = 0;
+    int run_ok = 0;
+    while (fgets(line, sizeof line, f)) {
         if (!strstr(line, "dmabuf") && !strstr(line, "ion") && !strstr(line, "gralloc"))
             continue;
         unsigned long lo = 0, hi = 0;
         char perms[8] = {0};
         if (sscanf(line, "%lx-%lx %7s", &lo, &hi, perms) != 3) continue;
         if (perms[0] != 'r' || perms[1] != 'w') continue;
-        if ((size_t)(hi - lo) != RV_FRAME_BYTES) continue;
-        g_surfs[g_nsurf++] = (uint32_t *)(uintptr_t)lo;
+        if (run_ok && lo == run_hi) {
+            run_hi = hi;
+        } else {
+            if (run_ok && g_nsurf < RV_MAX_SURF) {
+                size_t sz = (size_t)(run_hi - run_lo);
+                if (sz == RV_FRAME_BYTES || sz == RV_ALIGNED_BYTES || sz >= RV_FRAME_BYTES) {
+                    g_surfs[g_nsurf] = (uint32_t *)(uintptr_t)run_lo;
+                    g_strides[g_nsurf] = (sz >= RV_ALIGNED_BYTES) ? 8192 : RV_FRAME_W;
+                    rv_log("surface #%d base=%p size=0x%zx stride=%d",
+                           g_nsurf, (void *)run_lo, sz, g_strides[g_nsurf]);
+                    g_nsurf++;
+                }
+            }
+            run_lo = lo; run_hi = hi; run_ok = 1;
+        }
+    }
+    if (run_ok && g_nsurf < RV_MAX_SURF) {
+        size_t sz = (size_t)(run_hi - run_lo);
+        if (sz == RV_FRAME_BYTES || sz == RV_ALIGNED_BYTES || sz >= RV_FRAME_BYTES) {
+            g_surfs[g_nsurf] = (uint32_t *)(uintptr_t)run_lo;
+            g_strides[g_nsurf] = (sz >= RV_ALIGNED_BYTES) ? 8192 : RV_FRAME_W;
+            rv_log("surface #%d base=%p size=0x%zx stride=%d",
+                   g_nsurf, (void *)run_lo, sz, g_strides[g_nsurf]);
+            g_nsurf++;
+        }
     }
     fclose(f);
     return g_nsurf;
@@ -119,21 +149,21 @@ static int rv_read_canvas(void)
     return 0;
 }
 
-static void rv_blit(uint32_t *dst_fb, int dst_w, int dst_h,
+static void rv_blit(uint32_t *dst_fb, int dst_w, int dst_h, int stride,
                     const uint32_t *src, int src_w, int src_h)
 {
-    if (!dst_fb || !src || dst_w < src_w * 2 || dst_h < src_h * 2) return;
+    if (!dst_fb || !src || stride < dst_w || dst_w < src_w * 2 || dst_h < src_h * 2) return;
     int ox = (dst_w - src_w * 2) / 2;
     int oy = (dst_h - src_h * 2) / 2;
     /* black letterbox */
     for (int y = 0; y < dst_h; y++) {
-        uint32_t *row = dst_fb + (size_t)y * (size_t)dst_w;
+        uint32_t *row = dst_fb + (size_t)y * (size_t)stride;
         for (int x = 0; x < dst_w; x++) row[x] = 0xff000000u;
     }
     for (int y = 0; y < src_h; y++) {
         const uint32_t *srow = src + (size_t)y * (size_t)src_w;
-        uint32_t *d0 = dst_fb + (size_t)(oy + y * 2) * (size_t)dst_w + ox;
-        uint32_t *d1 = d0 + dst_w;
+        uint32_t *d0 = dst_fb + (size_t)(oy + y * 2) * (size_t)stride + ox;
+        uint32_t *d1 = d0 + stride;
         for (int x = 0; x < src_w; x++) {
             uint32_t p = srow[x];
             d0[x * 2] = p; d0[x * 2 + 1] = p;
@@ -161,7 +191,7 @@ static void *rv_worker(void *arg)
             g_canvas.hdr.seq != last_seq) {
             last_seq = g_canvas.hdr.seq;
             for (int i = 0; i < g_nsurf; i++)
-                rv_blit(g_surfs[i], RV_FRAME_W, RV_FRAME_H,
+                rv_blit(g_surfs[i], RV_FRAME_W, RV_FRAME_H, g_strides[i],
                         g_canvas.pixels, (int)RV_CANVAS_W, (int)RV_CANVAS_H);
             if (g_repush) g_repush();
         }

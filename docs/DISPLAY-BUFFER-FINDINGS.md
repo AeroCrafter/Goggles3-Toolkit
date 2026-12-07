@@ -85,3 +85,51 @@ then patch the acquire/gfx-mapping slots if needed.
 
 The dump attempt could not run because `pushes=0` when the goggles display was
 off; it will be repeated with the display awake (or by the stock UI path).
+
+## Display frame-buffer sizes from the stock UI (2026-12-08, fw1600)
+
+`dji_glasses` logs while the display initialises:
+
+```
+[ImLd]: prepare: "frame buffer is ready, len: 0x32a000"
+[ImLd]: prepare: "frame buffer is ready, len: 0x870000"
+```
+
+`0x870000 = 8,847,360 = 8192 * 1080`.  The classic 1920×1080×4 frame is
+`0x7e9000 = 8,294,400`; the extra `0x56000 = 552,960 = 512 * 1080` is exactly
+**512 bytes of per-line padding** if the scanline stride is **8192 bytes**.
+So the likely layout is:
+
+- width 1920, height 1080, format ARGB8888,
+- stride **8192** (1920 px + 512 B padding per line),
+- `0x32a000` is a second (OSD/aux) plane.
+
+The `sdr-view` scan only accepted an exact 8,294,400-byte rw dmabuf mapping
+and the `/proc/self/maps` entries are split into ~40 KB VMAs, so it reports
+`surfaces=0` even when the buffer exists.  Fix: coalesce contiguous rw
+dmabuf/ion VMAs, accept a merged size of 8,294,400 or 8,847,360, and blit with
+stride 8192 when the aligned size is present.  `mod_reverse_view` now does
+this; the same change is needed in `sdr-view`'s surface scan and blitter.
+
+## Userspace mapping window (custom UI, 23:06)
+
+While the custom UI was running (pid 24311), its `/proc/<pid>/maps` contained
+143 dmabuf/ion/gralloc VMAs but only **86 rw** ones totalling **1,032,192
+bytes (~1 MB)**.  No merged run reached 8,294,400 or 8,847,360 bytes.  The
+`frame_buf` pointer passed to `duss_hal_display_push_frame` has a **2.3 MB**
+VMA around it (capture meta earlier), i.e. only a *window* of the engine's
+`0x870000` frame is CPU-mapped in the UI process.  The 0x870000 buffer lives
+in the display engine/HAL, not in a full userspace mapping.
+
+Consequence: a full-frame ARGB blit through the push pointer is not possible
+on fw1600 without asking the display HAL for the plane mapping.  The
+`duss_hal_display_aquire_plane` exported wrapper was not called by the UI
+(interposition logged nothing); the UI likely goes through the internal ops
+vtable slot `+0x98` (`[[handle+0x10]+0x68]+0x98`).  `mod_display_hook` can
+patch that ops slot on the first push and log the acquire buffer/strides, or
+use `duss_hal_display_capture_all_plane` / the writeback path.
+
+The reverse-cast mod now coalesces contiguous rw dmabuf VMAs and accepts
+stride-8192 buffers, but it will still report no surface while the engine
+frame is only a window; it needs the plane-acquire mapping or the encoder
+path.  G3→Mac LiveView remains the working cast direction.
