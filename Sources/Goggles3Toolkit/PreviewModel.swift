@@ -26,6 +26,15 @@ final class PreviewModel {
         .map { URL(fileURLWithPath: $0, isDirectory: true) }
     private(set) var recordingMessage: String?
     private(set) var savedRecording: URL?
+
+    /// Start the USB LiveView cast automatically when the app launches and the
+    /// goggles are present (persisted; toggle in the sidebar).
+    var autoStartOnLaunch: Bool {
+        didSet { UserDefaults.standard.set(autoStartOnLaunch, forKey: Self.autoStartKey) }
+    }
+    private static let autoStartKey = "g3.preview.autoStartOnLaunch"
+    @ObservationIgnored private var autoStartAttempted = false
+    @ObservationIgnored private var lastDeviceCount = 0
     let videoLayer = CALayer()
 
     @ObservationIgnored private var receiver: Process?
@@ -46,6 +55,28 @@ final class PreviewModel {
 
     init() {
         videoLayer.contentsGravity = .resizeAspect
+        if UserDefaults.standard.object(forKey: Self.autoStartKey) == nil {
+            autoStartOnLaunch = true
+        } else {
+            autoStartOnLaunch = UserDefaults.standard.bool(forKey: Self.autoStartKey)
+        }
+    }
+
+    /// Called from the main view's refresh loop; starts casting once after launch
+    /// as soon as exactly one usable goggles device shows up.
+    func maybeAutoStartOnLaunch() {
+        if devices.isEmpty {
+            // Allow a later replug to auto-start again.
+            autoStartAttempted = false
+            lastDeviceCount = 0
+            return
+        }
+        lastDeviceCount = devices.count
+        guard autoStartOnLaunch, !autoStartAttempted, phase == .idle else { return }
+        guard devices.count == 1, devices.first?.inUseByAssistant == false else { return }
+        autoStartAttempted = true
+        logger.debug("auto-start: goggles present, starting LiveView cast")
+        start()
     }
 
     func refresh() {
@@ -55,6 +86,7 @@ final class PreviewModel {
             devices = connected
             if phase == .idle { message = nil }
         }
+        maybeAutoStartOnLaunch()
         guard phase == .connecting || phase == .playing, let activeDevice else { return }
         guard devices.contains(where: { $0.registryID == activeDevice.registryID }) else {
             stop(message: "USB 已断开。重新插入数据线后，可以再次开始投屏。")

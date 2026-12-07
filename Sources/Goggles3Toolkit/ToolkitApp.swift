@@ -163,6 +163,12 @@ private struct ToolkitView: View {
                     .controlSize(.large)
                     .buttonStyle(.borderedProminent)
                     .disabled(model.phase == .stopping || (model.phase == .idle && !model.canStart))
+                    Toggle("打开 App 自动开始投屏", isOn: Binding(
+                        get: { model.autoStartOnLaunch },
+                        set: { model.autoStartOnLaunch = $0 }))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .font(.callout)
                     if let message = model.message {
                         Text(message)
                             .font(.callout)
