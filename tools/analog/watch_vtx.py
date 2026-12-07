@@ -48,6 +48,9 @@ CHANNELS = [
     ("H", 5, 5853), ("H", 6, 5903), ("H", 7, 5953),
 ]
 
+# Off-grid / custom VTX channels: 5 MHz steps over the full G3 Band-4 range.
+FINE_CHANNELS = [("X", i, 5470 + 5 * i) for i in range(100)]
+
 
 def adb(*args: str, timeout: float = 20.0) -> subprocess.CompletedProcess:
     return subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
@@ -95,6 +98,8 @@ def main() -> int:
     ap.add_argument("--once", action="store_true", help="exit after first cvbs lock")
     ap.add_argument("--sweep", action="store_true",
                     help="actively hop the 47 analog channels instead of waiting for a tune")
+    ap.add_argument("--fine", action="store_true",
+                    help="also sweep 5 MHz off-grid channels 5470..5965 (after each standard sweep)")
     args = ap.parse_args()
     duration = args.duration if args.duration is not None else args.minutes * 60
 
@@ -125,7 +130,8 @@ def main() -> int:
     sweep_index = 0
     while time.monotonic() < deadline:
         if args.sweep and not locked_seen:
-            band, ch, mhz = CHANNELS[sweep_index % len(CHANNELS)]
+            channels = CHANNELS + (FINE_CHANNELS if args.fine else [])
+            band, ch, mhz = channels[sweep_index % len(channels)]
             sweep_index += 1
             sh(f"echo 'set-mode analog band {band} ch {ch} freq {mhz}' >> {DEV}/analog.cmd")
             time.sleep(min(1.5, args.interval))
