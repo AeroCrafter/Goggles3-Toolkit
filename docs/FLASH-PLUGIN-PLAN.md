@@ -115,3 +115,36 @@ permissive 之后 `PTRACE_SEIZE/INTERRUPT/GETREGSET` 可用（enforcing 下 atta
 辅助模式：`--call PID FN a0..a5`（远程调用函数）、`--dump`、`--sym PID NAME`
 （远程 dlsym，用于拿 vtable/函数运行时地址）；loader 默认 mods 目录改为
 `/data/local/tmp/odji/mods`。
+
+
+## 2026-12-08 00:15：运行中注入 + 自测工具链（未完成验证）
+
+进一步事实（fw1600，libew_gls.so 从设备拉取的文件与运行镜像有约 -0x218000 的 vaddr 偏移，
+所以一律用运行时 `dlsym` 地址，不要用文件 vaddr）：
+
+- `__vmt_<Class>` 导出的“描述符”在运行时就是**类 vtable 表**：例如
+  `__vmt_DuStatusMenuUavSwitchItemMenuDataSource` 的 +0x58 处是 `_Size`、+0x60 处是 `_At`
+  （与之前通过文件反汇编得到的 11/12 槽一致）。
+- `EwGuiGetRootObject(void* slot)` 读取 slot 指向的 root 指针；**目前没找到正确的 slot**
+  （`ew_handle` 猜错，返回的是函数指针，DriveKeyboardHitting 不可用）。
+- `PTRACE_PEEKDATA` 在本机内核上返回 -14(EFAULT)（POKEDATA 可用），改用
+  `process_vm_readv` 读目标内存（`g3inject --read/--dump`）。
+- `g3inject` 注入器（SEIZE/INTERRUPT/GETREGSET + 远程 mmap/POKEDATA/dlopen）已稳定：
+  原厂 UI 进程内加载 mods、保持 4 个 /dev/input fd，注入后 UI 可继续正常操作。
+- 给 stock UI 注入时**必须只加载安全 mod 集合**：`mod_reverse_view.so` 在注入场景会崩溃
+  （tombstone: rv_worker+516 SEGV_ACCERR），`mod_sdr_view`/`mod_analog_menu` 依赖启动期环境，
+  也会让 UI 不稳定；ANALOG 行验证只加载 `mod_analog_switch.so`（+ 只读探针 `mod_probe.so`）。
+- 已加 `mod_probe`：inline-hook 状态菜单/切换菜单/PlayerRadioGroup 的 Size、At 做**只读观测**，
+  用于在没有画面回传时从日志判断按键导航到哪一层。
+- 新增 `tools/device/keydrive.py`（远程调用 CoreRoot_DriveKeyboardHitting 试按键，
+  root 尚未拿对，暂不可用）、`tools/device/find_ds.py`（扫描 ds 实例并远程触发 At(count)，
+  受 adb 读内存速度/稳定性限制，尚未跑通）。
+- 共同工作区有另一个会话在同时改眼镜和仓库（SELinux 会被对方改回 enforcing、UI 会被重启），
+  做设备实验前要重新跑 `tools/device/selinux_permissive.py` 并检查 pid 是否稳定。
+
+下一步（设备重新上电后）：
+1. `selinux_permissive.py`；重启 UI 到稳定 pid；`g3inject` 注入 loader（只放 analog-switch）。
+2. 用户按实体键打开 状态→切换→选择机型；确认 `analog-switch.log` 出现 `Size() live_count=10 -> 11`
+   和 `At(10): ...`（= ANALOG 行被列表请求）。
+3. 若 At(10) 里模板 item 与 index0 是同一个对象，改用 `At(ds,12)` 取独立 item 再改标题。
+4. 之后接命中回调（选中 ANALOG 行时写 `source analog`）和画面显示通路。

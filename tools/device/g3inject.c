@@ -23,6 +23,10 @@
 #define SYS_getdents64 61
 #define SYS_nanosleep  101
 #define SYS_exit_group 94
+#define SYS_pread64    67
+#define SYS_lseek      62
+#define SYS_process_vm_readv 270
+#define SYS_mmap 222
 
 #define AT_FDCWD (-100)
 #define O_RDONLY 0
@@ -49,7 +53,8 @@ void *memcpy(void *dst, const void *src, unsigned long n)
     return dst;
 }
 
-static uint8_t g_maps[1 << 18];
+static uint8_t g_maps[1 << 20];
+static uint8_t g_scan[1 << 20];
 static char g_path[256];
 
 static long sys(long n, long a, long b, long c, long d, long e, long f)
@@ -169,6 +174,23 @@ static long remote_call(int pid, unsigned long fn, long a0, long a1, long a2, lo
     return ret;
 }
 
+static void *sys_mmap_raw(void *addr, unsigned long len, long prot, long flags, long fd, long off)
+{
+    register long x0 __asm__("x0") = (long)addr; register long x1 __asm__("x1") = (long)len;
+    register long x2 __asm__("x2") = prot; register long x3 __asm__("x3") = flags;
+    register long x4 __asm__("x4") = fd; register long x5 __asm__("x5") = off;
+    register long x8 __asm__("x8") = SYS_mmap;
+    __asm__ volatile("svc 0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5), "r"(x8) : "memory");
+    return (void *)x0;
+}
+
+static long vm_read(int pid, unsigned long addr, void *buf, unsigned long len)
+{
+    /* iovec local {buf,len}, remote {addr,len} */
+    struct { void *base; uint64_t len; } lv = { buf, len }, rv = { (void *)addr, len };
+    return sys(SYS_process_vm_readv, pid, (long)&lv, 1, (long)&rv, 1, 0);
+}
+
 static unsigned long parse_hex(const char *s)
 {
     unsigned long v = 0;
@@ -182,7 +204,7 @@ int main(int argc, char **argv)
 {
     if (argc >= 4 && argv[1][0] == '-' && argv[1][1] == '-') {
         int op = 0;  /* 1=call 2=dump 3=dlsym */
-        if (argv[1][2] == 'c') op = 1; else if (argv[1][2] == 'd') op = 2; else if (argv[1][2] == 's') op = 3;
+        if (argv[1][2] == 'c') op = 1; else if (argv[1][2] == 'd') op = 2; else if (argv[1][2] == 's') op = 3; else if (argv[1][2] == 'f') op = 4; else if (argv[1][2] == 'r') op = 5;
         int pid = atoi_(argv[2]);
         long args[6] = {0,0,0,0,0,0};
         for (int i = 0; i < 6 && 4 + i < argc; i++) args[i] = (long)parse_hex(argv[4 + i]);
@@ -190,6 +212,69 @@ int main(int argc, char **argv)
         if (sys4(SYS_ptrace, PTRACE_SEIZE, pid, 0, 0) < 0) { puts_("seize failed\n"); return 1; }
         sys4(SYS_ptrace, PTRACE_INTERRUPT, pid, 0, 0);
         int status = 0; sys4(SYS_wait4, pid, &status, 0, 0);
+        if (op == 5) {
+            /* argv: --read PID ADDR LEN : stream raw bytes of target memory to stdout */
+            unsigned long addr = parse_hex(argv[3]);
+            unsigned long len = parse_hex(argv[4]);
+            uint8_t *buf = sys_mmap_raw(NULL, 1 << 20, 1 | 2, 0x02 | 0x20, -1, 0);
+            while (len) {
+                unsigned long chunk = len > (1 << 20) ? (1 << 20) : len;
+                long r = vm_read(pid, addr, buf, chunk);
+                if (r <= 0) break;
+                sys3(SYS_write, 1, buf, r);
+                addr += r; len -= (unsigned long)r;
+            }
+            return 0;
+        }
+        if (op == 4) {
+            /* argv: --find PID VALUE  -> scan rw-p mappings for VALUE (8 bytes), print hits */
+            unsigned long want = parse_hex(argv[3]);
+            long len = read_all("/proc/self/maps", g_scan, sizeof(g_scan));  /* placeholder */
+            (void)len;
+            char mp[64]; char *q = mp; const char *pre = "/proc/"; while (*pre) *q++ = *pre++;
+            char t2[12]; int n2 = 0; int v2 = pid; if (!v2) t2[n2++] = '0'; while (v2) { t2[n2++] = (char)('0' + v2 % 10); v2 /= 10; }
+            while (n2) *q++ = t2[--n2];
+            const char *suf = "/maps"; while (*suf) *q++ = *suf++; *q = 0;
+            long ml = read_all(mp, g_maps, sizeof(g_maps));
+            if (ml <= 0) { puts_("maps read failed\n"); return 1; }
+            long fd = sys4(SYS_openat, AT_FDCWD, "/proc/self/mem", O_RDONLY, 0);
+            char mempath[64]; q = mempath; pre = "/proc/"; while (*pre) *q++ = *pre++;
+            n2 = 0; v2 = pid; if (!v2) t2[n2++] = '0'; while (v2) { t2[n2++] = (char)('0' + v2 % 10); v2 /= 10; }
+            while (n2) *q++ = t2[--n2]; suf = "/mem"; while (*suf) *q++ = *suf++; *q = 0;
+            fd = sys4(SYS_openat, AT_FDCWD, mempath, O_RDONLY, 0);
+            if (fd < 0) { puts_("open mem failed\n"); return 1; }
+            int hits = 0;
+            char *line = (char *)g_maps;
+            while (*line && hits < 16) {
+                char *e = line; while (*e && *e != '\n') e++;
+                char save = *e; *e = 0;
+                unsigned long start = 0, end = 0;
+                char *c = line;
+                while (*c && *c != '-') { int d = *c++; if (d>='0'&&d<='9') start = start*16+(unsigned)(d-'0'); else if (d>='a'&&d<='f') start = start*16+(unsigned)(d-'a'+10); }
+                if (*c == '-') c++;
+                while (*c && *c != ' ') { int d = *c++; if (d>='0'&&d<='9') end = end*16+(unsigned)(d-'0'); else if (d>='a'&&d<='f') end = end*16+(unsigned)(d-'a'+10); }
+                /* perms */
+                while (*c == ' ') c++;
+                int w = (c[1] == 'w');
+                unsigned long sz = end - start;
+                if (w && sz >= 0x1000 && sz <= (64UL << 20)) {
+                    unsigned long off = 0;
+                    while (off < sz && hits < 16) {
+                        unsigned long chunk = sz - off; if (chunk > sizeof(g_scan)) chunk = sizeof(g_scan);
+                        long r = sys4(SYS_pread64, fd, g_scan, chunk, start + off);
+                        if (r <= 0) break;
+                        for (long i = 0; i + 8 <= r; i += 8) {
+                            unsigned long v = *(unsigned long *)(g_scan + i);
+                            if (v == want) { puts_("hit "); hex_(start + off + i); hits++; if (hits >= 16) break; }
+                        }
+                        off += r;
+                    }
+                }
+                *e = save; line = *e ? e + 1 : e;
+            }
+            sys1(SYS_close, fd);
+            return 0;
+        }
         if (op == 3) {
             /* argv: --sym PID NAME  -> remote dlsym(RTLD_DEFAULT, name) */
             const char *name = argv[3];
@@ -216,9 +301,15 @@ int main(int argc, char **argv)
             unsigned long addr = parse_hex(argv[3]);
             unsigned long n = parse_hex(argv[4]);
             if (!n) n = 64;
-            for (unsigned long i = 0; i < n; i += 8) {
-                puts_("["); hex_(addr + i); puts_("] ");
-                hex_(peek(pid, addr + i));
+            uint64_t words[64];
+            unsigned long want = n > sizeof words ? sizeof words : n;
+            long got = vm_read(pid, addr, words, want);
+            if (got <= 0) { puts_("vm_read failed\n"); }
+            else {
+                for (long i = 0; i < got / 8; i++) {
+                    puts_("["); hex_(addr + i * 8); puts_("] ");
+                    hex_(words[i]);
+                }
             }
         }
         sys4(SYS_ptrace, PTRACE_DETACH, pid, 0, 0);

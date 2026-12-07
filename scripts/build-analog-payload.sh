@@ -84,7 +84,9 @@ else
         "mods/sdr-view/sdr_view.c:mod_sdr_view.so:-I$MODS_SRC" \
         "mods/input-guard/input_guard.c:mod_input_guard.so:-I$MODS_SRC" \
         "mods/display-hook/display_hook.c:mod_display_hook.so:-I$MODS_SRC" \
-        "mods/analog-switch/analog_switch.c:mod_analog_switch.so:-I$MODS_SRC -DODJI_LOADER"; do
+        "mods/analog-switch/analog_switch.c:mod_analog_switch.so:-I$MODS_SRC -DODJI_LOADER" \
+        "mods/selftest/selftest.c:mod_selftest.so:-I$MODS_SRC" \
+        "mods/probe/probe.c:mod_probe.so:-I$MODS_SRC"; do
         src="${spec%%:*}"; rest="${spec#*:}"; out="${rest%%:*}"; extra="${rest#*:}"
         "$CC" -O2 -Wall -Wextra -fPIC -fvisibility=hidden $extra -shared \
             -o "$PRE/$out" "$MODS_SRC/$src"
