@@ -1,0 +1,68 @@
+# 把模拟接收"刷"进 G3（持久插件）方案 — 2026-12-07 夜
+
+## 为什么必须走"刷入"
+
+现状（已实测）：
+
+- 原厂 UI 由 init 启动（`/system/etc/init/dji_glasses.rc`，`property:dji.glasses_service=1` 触发）。
+- 手动 `setsid` 拉起第二个 `dji_glasses`：进程能跑，EW vtable 也能 patch，但**显示/DSP 初始化不完整**
+  （`ss_dsp_framework_init`、`duss_event_create_client failed`），叠加和菜单都不可见。
+- `/system` 是 dm-verity 只读分区，直接替换二进制/rc 会被拒绝。
+
+因此要实现「原厂界面里多一个 ANALOG」「点画面能控制」「投屏+调试共存」，需要一次**系统级刷入**：
+关闭 verity → 在 init 的 dji_glasses 服务里注入 `LD_PRELOAD` 加载我们的 mod → 原厂 UI 进程内运行
+`menu-inject` / `analog-switch` / `sdr-view` / `analog-menu`，同时可选起 `s2_sdr_daemon`。
+
+## 刷入后的架构
+
+```
+init -> dji_glasses (原厂 UI, u:r:su:s0)
+          + LD_PRELOAD=/system/odji/libodji_loader.so       <- rc 里 setenv
+          + ODJI_MODS_DIR=/system/odji/mods
+          -> mod_analog_switch: 原厂「状态→切换→选择机型」列表追加 ANALOG 行
+          -> mod_sdr_view:      模拟画面/频谱叠加（stride 8192 修正后）
+          -> mod_analog_menu:   现有 ODJI 菜单（BACK 长按）
+          -> mod_input_guard / key bridge: 按键注入
+/system/odji/
+          libodji_loader.so, mod_*.so, s2_sdr_daemon, s2_usb3_ctl, die_probe, ...
+/data/local/tmp/odji/  (运行时状态/日志，和现在一样)
+```
+
+PC 控制通道（替代物理按键 / 点画面操控）：
+
+1. **ADB 通道（先跑通）**：`adb shell input`/key 注入 + 我们 mod 的 `/data/local/tmp/odji/key.cmd`
+   桥；App 预览上两个虚拟键 BACK / OK + 点击坐标 → 事件。需要 ADB 模式（投屏会断）。
+2. **RNDIS UDP 通道（最终）**：mod 在眼镜上监听 UDP（192.168.60.2:PORT），PC 侧用我们的
+   RNDIS userspace 栈（G3USBReceiver 已有 ARP/IPv4/UDP 实现）发送控制包 →
+   **投屏和控制可以同时**，不需要 ADB。协议自定义、加密无必要（USB 直连）。
+
+## 刷入步骤（Mac 侧运行）
+
+```sh
+# 0) 先进入 ADB 模式（App「一键安装模拟接收」的前半段 / 或 DUML 扫描）
+# 1) 关闭 verity（会要求重启）
+tools/flash/install_plugin.sh --disable-verity
+# 2) 眼镜断电重启 -> 重新开 ADB -> 再跑
+tools/flash/install_plugin.sh
+# 3) 再重启一次 -> 原厂 UI 自动带我们的 mod 启动
+tools/flash/install_plugin.sh --verify
+```
+
+回滚：
+
+```sh
+tools/flash/uninstall_plugin.sh   # 恢复 dji_glasses.rc.orig，删除 /system/odji
+```
+
+## 风险与保护
+
+- 已做 **19 个分区双重校验备份**（`~/goggles-backup/`，含 system/system_2/vendor/vendor_2）。
+  任何系统改动都可恢复。
+- 只改 `/system/etc/init/dji_glasses.rc`（加 4 行 setenv）和新增 `/system/odji/` 目录；
+  不替换原厂二进制、不改属性/校准分区。
+- 若 UI 起不来：`adb shell setprop dji.glasses_service 0/1` 或恢复 rc.orig 后重启；
+  最坏用备份写回 system 分区。
+
+## 等待用户确认
+
+刷入需要关闭 dm-verity（设备状态改变，可恢复）。用户同意后执行。
