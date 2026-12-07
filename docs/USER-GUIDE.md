@@ -40,3 +40,17 @@
 ## 安全
 不写 /system、/vendor、boot 分区；SELinux permissive 只改内核内存，断电恢复；
 Sparrow2 hook 为易失性，断电恢复原厂。原有 19 个分区备份在 `~/goggles-backup/`。
+
+## 当前已知限制（2026-12-08 02:45 更新）
+- **原厂"选择机型"列表里的 ANALOG 行：暂不可用**。
+  原厂列表条目是数据源对象内嵌的 `MxBindableMenuItemData`，插入新行/改标题的实验会导致
+  原厂 UI 在列表导航时卡死/黑屏，因此已从默认注入集中移除（实验模块在设备
+  `/data/local/tmp/odji/mods-risky/`）。当前进模拟请用 **长按 BACK**。
+- **按键提示音静音：暂不可用**（同类钩子会让 UI 卡死，已回滚）。
+- 真实模拟 VTX 出图待实测：把任意 5.8G VTX 上电后运行
+  `recon/venv/bin/python tools/analog/vtx_acceptance.py --minutes 5`
+  或告诉我，我锁频抓真实画面。
+
+## 稳定注入集
+`mod_analog_overlay.so`（模拟画面全屏显示 + 按键进出模拟）+ `mod_screencap.so`（抓屏）。
+看门狗 `tools/device/odji_ui_watchdog.py` 会在原厂 UI 重启后自动重新注入这两个模块。
