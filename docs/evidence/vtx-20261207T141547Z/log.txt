@@ -1,0 +1,13 @@
+22:15:47 watching for analog VTX for 5400s, evidence -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141547Z
+22:15:49 tune: mode=0 freq=5806MHz signal=-110dBm cvbs=0
+22:15:49 CVBS lost mode=0 freq=5806MHz signal=-110dBm hsync=0
+22:15:53 tune: mode=1 freq=5865MHz signal=-67dBm cvbs=0
+22:15:56 tune: mode=1 freq=5845MHz signal=-67dBm cvbs=0
+22:16:00 tune: mode=1 freq=5805MHz signal=-67dBm cvbs=0
+22:16:04 tune: mode=1 freq=5785MHz signal=-67dBm cvbs=0
+22:16:08 tune: mode=1 freq=5785MHz signal=-67dBm cvbs=0
+22:16:08 candidate carrier on 5785MHz (-67 dBm) -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141547Z/canvas-carrier-5785MHz-1796652968.png
+22:16:11 tune: mode=1 freq=5745MHz signal=-67dBm cvbs=0
+22:16:15 tune: mode=1 freq=5725MHz signal=-67dBm cvbs=0
+22:16:19 tune: mode=1 freq=5725MHz signal=-67dBm cvbs=0
+22:16:19 … mode=1 freq=5725MHz signal=-67dBm cvbs=0 hsync=100

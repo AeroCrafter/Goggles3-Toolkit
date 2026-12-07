@@ -11,6 +11,12 @@ final class AnalogPanelModel: ObservableObject {
     @Published var logLines: [String] = []
     @Published var busy = false
     @Published var resourcesMissing = false
+    @Published var deviceStatus = AnalogInstaller.DeviceToolsStatus()
+    @Published var deviceToolsBusy = false
+    @Published var analogBand = "A"
+    @Published var analogChannel = 1
+    @Published var analogFreq = 5865
+    @Published var fccVolumeMessage: String?
     /// Auto-install whenever the goggles show up on USB (persisted in UserDefaults).
     @Published var autoInstall: Bool {
         didSet { UserDefaults.standard.set(autoInstall, forKey: Self.autoKey) }
@@ -79,6 +85,61 @@ final class AnalogPanelModel: ObservableObject {
         install()
     }
 
+    private func runDeviceTool(_ label: String, _ action: @escaping (AnalogInstaller) -> Bool) {
+        guard !deviceToolsBusy, let installer else { return }
+        deviceToolsBusy = true
+        append("== \(label) ==")
+        Task.detached(priority: .userInitiated) {
+            let ok = action(installer)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.deviceToolsBusy = false
+                self.append(ok ? "\(label)：完成" : "\(label)：未完成，请看上方日志")
+                self.refreshStatus()
+            }
+        }
+    }
+
+    func gpsOff() { runDeviceTool("关闭眼镜 GPS") { $0.gpsOff() } }
+    func gpsOn() { runDeviceTool("恢复眼镜 GPS") { $0.gpsOn() } }
+    func fccOn() { runDeviceTool("写入 FCC 解锁文件") { $0.fccSet(true) } }
+    func fccOff() { runDeviceTool("移除 FCC 解锁文件") { $0.fccSet(false) } }
+    func fccAndGPSOff() { runDeviceTool("一键 FCC + 关 GPS") { $0.fccAndGPSOff() } }
+
+    func setAnalog(_ on: Bool) {
+        runDeviceTool(on ? "切换到模拟模式" : "切回数字模式") {
+            $0.setAnalogMode(on, band: self.analogBand, channel: self.analogChannel, freqMHz: self.analogFreq)
+        }
+    }
+    func showAnalogOverlay(_ show: Bool) {
+        runDeviceTool(show ? "显示 ODJI 菜单" : "隐藏 ODJI 菜单") { $0.showAnalogOverlay(show) }
+    }
+    func tuneAnalog() {
+        runDeviceTool("调谐到 \(analogBand)\(analogChannel) / \(analogFreq) MHz") {
+            $0.setAnalogMode(true, band: self.analogBand, channel: self.analogChannel, freqMHz: self.analogFreq)
+        }
+    }
+    func scanAnalog() { runDeviceTool("扫描模拟频道") { $0.searchAnalogChannels() } }
+
+    /// The goggles' SD is not writable from our SELinux domain, so offer the
+    /// remove-card-and-write-on-the-Mac path as the reliable FCC install.
+    func chooseFCCVolume(write: Bool) {
+        guard let installer else { return }
+        let panel = NSOpenPanel()
+        panel.title = write ? "选择 microSD 卡根目录（写入 FCC）" : "选择 microSD 卡根目录（移除 FCC）"
+        panel.prompt = write ? "写入" : "移除"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: "/Volumes", isDirectory: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let ok = write ? installer.writeFCCFile(to: url) : installer.removeFCCFile(from: url)
+        fccVolumeMessage = ok
+            ? (write ? "已写入，插回眼镜后断电重启。" : "已移除。")
+            : "操作失败，请看日志。"
+    }
+
     func install() {
         guard !busy, let installer else { return }
         busy = true
@@ -119,9 +180,11 @@ final class AnalogPanelModel: ObservableObject {
         pollInFlight = true
         Task.detached(priority: .utility) {
             let newStatus = installer.status()
+            let tools = newStatus.adbPresent ? installer.deviceToolsStatus() : AnalogInstaller.DeviceToolsStatus()
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.status = newStatus
+                self.deviceStatus = tools
                 self.pollInFlight = false
                 self.maybeAutoInstall()
             }
@@ -168,6 +231,91 @@ struct AnalogPanel: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                Divider()
+                Label("模拟模式（Mac 控制）", systemImage: "slider.horizontal.3")
+                    .font(.headline)
+                if model.status.adbPresent {
+                    HStack(spacing: 8) {
+                        Button("切换到模拟") { model.setAnalog(true) }
+                            .buttonStyle(.borderedProminent)
+                        Button("切回数字") { model.setAnalog(false) }
+                    }
+                    .controlSize(.small)
+                    .disabled(model.deviceToolsBusy)
+                    HStack(spacing: 8) {
+                        Button("显示 ODJI 菜单") { model.showAnalogOverlay(true) }
+                        Button("隐藏") { model.showAnalogOverlay(false) }
+                    }
+                    .controlSize(.small)
+                    .disabled(model.deviceToolsBusy)
+                    HStack(spacing: 6) {
+                        TextField("BAND", text: $model.analogBand)
+                            .frame(width: 44)
+                        TextField("CH", value: $model.analogChannel, format: .number)
+                            .frame(width: 38)
+                        TextField("MHz", value: $model.analogFreq, format: .number)
+                            .frame(width: 58)
+                        Button("调谐") { model.tuneAnalog() }
+                        Button("扫描") { model.scanAnalog() }
+                    }
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .disabled(model.deviceToolsBusy)
+                } else {
+                    Text("打开 ADB 后可在这里切换 DIGITAL / ANALOG。")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
+                Label("眼镜工具箱", systemImage: "wrench.and.screwdriver")
+                    .font(.headline)
+                if model.status.adbPresent {
+                    row("FCC/HAM \(model.deviceStatus.fccPresent ? "解锁文件已写入（断电重启生效）" : "未启用")",
+                        ok: model.deviceStatus.fccPresent)
+                    row("GPS \(model.deviceStatus.gpsOff ? "已关闭（GNSS 无定位）" : "开启")",
+                        ok: !model.deviceStatus.gpsOff)
+                    if let root = model.deviceStatus.fccRoots.first {
+                        Text("SD: \(root)")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    HStack(spacing: 8) {
+                        Button("一键 FCC + 关 GPS") { model.fccAndGPSOff() }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(model.deviceToolsBusy)
+                        if model.deviceToolsBusy { ProgressView().controlSize(.small) }
+                    }
+                    .controlSize(.regular)
+                    HStack(spacing: 8) {
+                        Button("关闭 GPS") { model.gpsOff() }
+                        Button("恢复 GPS") { model.gpsOn() }
+                    }
+                    .controlSize(.small)
+                    .disabled(model.deviceToolsBusy)
+                    HStack(spacing: 8) {
+                        Button("写入 FCC") { model.fccOn() }
+                        Button("移除 FCC") { model.fccOff() }
+                    }
+                    .controlSize(.small)
+                    .disabled(model.deviceToolsBusy)
+                    HStack(spacing: 8) {
+                        Button("写入 FCC（SD 卡插 Mac）") { model.chooseFCCVolume(write: true) }
+                        Button("移除") { model.chooseFCCVolume(write: false) }
+                    }
+                    .controlSize(.small)
+                    if let message = model.fccVolumeMessage {
+                        Text(message).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Text("FCC 文件放在 microSD 根目录，重启后生效；GPS 关闭是运行时电源门控，重启后自动恢复。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if model.status.usbPresent {
+                    Text("打开 ADB 后才能设置 FCC/GPS（安装模拟接收会自动处理）。")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
                 if !model.logLines.isEmpty {
                     DisclosureGroup("安装日志") {

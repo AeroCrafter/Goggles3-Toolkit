@@ -19,7 +19,7 @@ let resourcesPath = argumentValue("--resources")
     ?? ""
 
 guard !resourcesPath.isEmpty else {
-    FileHandle.standardError.write(Data("usage: g3-analog --resources <dir> [--install|--status|--restore]\n".utf8))
+    FileHandle.standardError.write(Data("usage: g3-analog --resources <dir> [--install|--status|--restore|--tools-status|--gps-off|--gps-on|--fcc-on|--fcc-off|--fcc-gps-off]\n".utf8))
     exit(2)
 }
 
@@ -38,6 +38,37 @@ if args.contains("--status") {
 if args.contains("--restore") {
     exit(installer.restore() ? 0 : 1)
 }
+
+if args.contains("--tools-status") {
+    let s = installer.deviceToolsStatus()
+    print("gps_status=\(s.gpsStatus.map(String.init) ?? "-") gps_off=\(s.gpsOff) keeper=\(s.gpsKeeperPID.map(String.init) ?? "-")")
+    print("fcc_present=\(s.fccPresent) sd_roots=\(s.fccRoots.joined(separator: ",")) country=\(s.countryCode)")
+    exit(0)
+}
+
+if let band = argumentValue("--analog-tune") {
+    let parts = band.split(separator: ",")
+    let b = parts.count > 0 ? String(parts[0]) : "A"
+    let ch = parts.count > 1 ? Int(parts[1]) ?? 1 : 1
+    let f = parts.count > 2 ? Int(parts[2]) ?? 5865 : 5865
+    exit(installer.setAnalogMode(true, band: b, channel: ch, freqMHz: f) ? 0 : 1)
+}
+if args.contains("--analog-on") { exit(installer.setAnalogMode(true) ? 0 : 1) }
+if args.contains("--analog-off") { exit(installer.setAnalogMode(false) ? 0 : 1) }
+if args.contains("--analog-overlay-on") { exit(installer.showAnalogOverlay(true) ? 0 : 1) }
+if args.contains("--analog-overlay-off") { exit(installer.showAnalogOverlay(false) ? 0 : 1) }
+if args.contains("--analog-scan") { exit(installer.searchAnalogChannels() ? 0 : 1) }
+if args.contains("--gps-off") { exit(installer.gpsOff() ? 0 : 1) }
+if args.contains("--gps-on") { exit(installer.gpsOn() ? 0 : 1) }
+if let vol = argumentValue("--fcc-volume") {
+    exit(installer.writeFCCFile(to: URL(fileURLWithPath: vol)) ? 0 : 1)
+}
+if let vol = argumentValue("--fcc-volume-remove") {
+    exit(installer.removeFCCFile(from: URL(fileURLWithPath: vol)) ? 0 : 1)
+}
+if args.contains("--fcc-on") { exit(installer.fccSet(true) ? 0 : 1) }
+if args.contains("--fcc-off") { exit(installer.fccSet(false) ? 0 : 1) }
+if args.contains("--fcc-gps-off") { exit(installer.fccAndGPSOff() ? 0 : 1) }
 
 let ok = installer.install(runScan: !args.contains("--no-scan"))
 exit(ok ? 0 : 1)

@@ -28,6 +28,7 @@ install -m 755 ThirdParty/OpenDJI/prebuilt/s2_usb3_ctl "$analog/prebuilt/s2_usb3
 install -m 755 ThirdParty/OpenDJI/prebuilt/s2_sdr_daemon "$analog/prebuilt/s2_sdr_daemon"
 install -m 644 ThirdParty/OpenDJI/prebuilt/libodji_loader.so "$analog/prebuilt/"
 install -m 644 ThirdParty/OpenDJI/prebuilt/mod_*.so "$analog/prebuilt/"
+install -m 755 Packaging/gps_keeper.sh "$analog/gps_keeper.sh"
 install -m 644 ThirdParty/OpenDJI/prebuilt/s2_ap_hook_g3.bin "$analog/prebuilt/"
 install -m 644 ThirdParty/OpenDJI/sdr/s2_ap_bringup.py "$analog/sdr/"
 install -m 644 ThirdParty/OpenDJI/sdr/sparrow2_lk_dump.py "$analog/sdr/"

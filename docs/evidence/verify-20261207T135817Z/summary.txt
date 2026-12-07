@@ -1,0 +1,9 @@
+[FAIL] root ADB
+[FAIL] s2_sdr_daemon running
+[FAIL] dji_glasses running
+[FAIL] analog.status present
+[FAIL] 47-channel scan produced — 0 raw hits in last scan
+[FAIL] UI mods loaded — 0 mod-loaded lines in tail
+canvas: unavailable
+[INFO] cvbs=0 → no analog video lock right now (power the VTX and pick its channel)
+[PASS] manual step: stock UI replaced by ODJI UI — look at the goggles (long-press BACK >1.2 s)

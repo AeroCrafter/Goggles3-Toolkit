@@ -53,6 +53,32 @@ App 面板与真机验证截图见 [docs/ANALOG-FLASH.md](docs/ANALOG-FLASH.md)�
 macOS 重建脚本与预编译产物：`bash scripts/build-analog-payload.sh`。完整逆向说明、证据、风险与
 未完成项见 [docs/ANALOG-FLASH.md](docs/ANALOG-FLASH.md)。
 
+## 眼镜工具箱：FCC / GPS / Mac 侧模拟控制
+
+侧边栏「模拟接收（内部 SDR）」面板下方新增：
+
+- **一键 FCC + 关 GPS**：在 microSD 卡根目录写入 0 字节的 `ham_cfg_support`（FCC/HAM 解锁文件），同时关闭眼镜 GNSS 接收。两者互不影响，也不改动 SDR 载荷。
+- **GPS 关闭 / 恢复**：通过 Unisoc GNSS 的 `gnss_power_enable` 电源门控实现。`dji_sys` 会周期性重新打开电源，因此 App 用一个每 200 ms 写 0 的 keeper 进程保持关闭；恢复时杀掉 keeper 并写 1。可逆、无需重启、与模拟刷写不冲突。
+- **FCC 写入 / 移除**：`ham_cfg_support` 必须放在 **microSD 卡根目录**，眼镜重启时由原厂服务读取。**128 MB 卡足够**（文件是 0 字节）；实测 120 MB 卡能被 G3 挂载到 `/mnt/media_rw/sdcard0`。但 G3 的 `su` 域不能写这个挂载点，所以 App 提供两条路：
+  1. **SD 卡插 Mac**（推荐）：点「写入 FCC（SD 卡插 Mac）」，选择卡根目录，App 写 0 字节文件；插回眼镜后断电重启。exFAT/FAT32 都可写；如果 macOS 只读挂载，先用磁盘工具启用写入。
+  2. 设备端直写（`--fcc on`）：仅在 adbd 对卡有写权限时可用，当前 1600 会被 SELinux 拒绝，会给出提示。
+- **模拟模式（Mac 控制）**：写入眼镜的 `/data/local/tmp/odji/analog.cmd`，可切换 DIGITAL ↔ ANALOG、显示/隐藏 ODJI 菜单、调谐 BAND/CH/MHz、扫描频道。fw 1600 上自研 UI 进程运行在 `su` SELinux 域，读不到 `/dev/input`，所以实体 5D/BACK 暂时不能驱动 ODJI 菜单；这条 Mac 控制通路是当前可用的替代入口。
+
+命令行等价：
+
+```sh
+recon/venv/bin/python tools/device/g3_device_tools.py --status
+recon/venv/bin/python tools/device/g3_device_tools.py --gps off
+recon/venv/bin/python tools/device/g3_device_tools.py --gps on
+recon/venv/bin/python tools/device/g3_device_tools.py --fcc on
+recon/venv/bin/python tools/device/g3_device_tools.py --fcc off
+
+"$(swift build -c release --show-bin-path)/g3-analog" \
+  --resources "dist/Goggles3 Toolkit.app/Contents/Resources/analog" --analog-on
+```
+
+> 模拟 SDR 载荷仍是**易失**的：断电后 Sparrow2 AP hook 复位。App 的「连接眼镜后自动安装」会在 USB 插入时自动重跑一键安装（默认关闭，可在面板打开）。真正“眼镜单独开机也自动”需要把 bringup 放进开机流程或改 SDR 固件，属于下一阶段；当前不做，以免变砖。
+
 ## 模拟图传基带验证
 
 `g3-iq-decode` 接收已调到目标频道的单路宽带 FM 基带采样。输入是交错排列的有符号 8 位 I/Q，支持 10–32 MS/s，命令参数以 Hz 为单位。解码器通过相邻 I/Q 样本的相位差做 FM 鉴频，利用行同步跟踪行周期，通过场同步定位图像。叠在 CVBS 上的 OSD 随图像一起恢复。[ITU-R BT.470 模拟电视规范](https://www.itu.int/rec/R-REC-BT.470)

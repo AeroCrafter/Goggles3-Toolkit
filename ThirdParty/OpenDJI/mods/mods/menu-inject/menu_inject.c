@@ -223,7 +223,12 @@ static int supported_build(void)
     sys_close(fd);
     if (n <= 0) return 0;
     buf[n] = 0;
-    return s_contains(buf, "ro.build.version.incremental=29024");
+    /* Version-adaptive: this mod is only loaded into Goggles 3 / N3 UIs.
+     * The old 0900/29024 gate blocked fw 1400/1500/1600 even though the
+     * exported EW vtables below are present.  Match the product instead. */
+    return s_contains(buf, "ro.product.device=e3t_zv902") ||
+           s_contains(buf, "ro.product.device=e3t_zv300") ||
+           s_contains(buf, "ro.build.version.incremental=29024");
 }
 
 /* ---- resolver / EW symbols -------------------------------------------- */
@@ -431,11 +436,18 @@ static int patch_menu(void *vmt, const char *name, int *patched)
 
 static void refresh_vmts(void)
 {
-    if (!g_ew_base) return;
-    void *m = *(void **)((char *)g_ew_base + GOT_MAIN);
-    void *o = *(void **)((char *)g_ew_base + GOT_MORE);
-    if (m) g_main_vmt = m;
-    if (o) g_more_vmt = o;
+    /* Preferred: the EW vtables are exported symbols in every G3 build we
+     * have (fw 1400/1600).  The old hard-coded GOT offsets were specific to
+     * N3 fw 0900.  Fall back to those offsets only if dlsym cannot see the
+     * symbols (e.g. an older loader without RTLD_DEFAULT lookup). */
+    if (g_resolve) {
+        if (!g_main_vmt) g_main_vmt = g_resolve((void *)0, "__vmt_DuThemedControlsMainMenu");
+        if (!g_more_vmt) g_more_vmt = g_resolve((void *)0, "__vmt_DuThemedControlsMoreMenu");
+    }
+    if (g_ew_base) {
+        if (!g_main_vmt) g_main_vmt = *(void **)((char *)g_ew_base + GOT_MAIN);
+        if (!g_more_vmt) g_more_vmt = *(void **)((char *)g_ew_base + GOT_MORE);
+    }
 }
 
 static int resolve_ew(void);
@@ -445,7 +457,7 @@ static void *late_thread(void *arg)
     (void)arg;
     for (int i = 0; i < 160; i++) {
         sys_sleep_ms(250);
-        if (!g_new_str || !g_set_noi || !g_ew_base) {
+        if (!g_new_str || !g_set_noi) {
             if (!resolve_ew()) continue;
         }
         refresh_vmts();
@@ -476,8 +488,8 @@ static int resolve_ew(void)
 
     /* Dl_info: { const char *fname; void *fbase; const char *sname; void *saddr; } */
     void *info[4] = {0, 0, 0, 0};
-    if (!g_dladdr || g_dladdr(reload, info) == 0 || !info[1]) return 0;
-    g_ew_base = info[1];
+    if (g_dladdr && g_dladdr(reload, info) != 0 && info[1])
+        g_ew_base = info[1];   /* optional: only used as a GOT fallback */
     log_kv("new_str=", (unsigned long)g_new_str);
     log_kv("set_noi=", (unsigned long)g_set_noi);
     log_kv("reload_sym=", (unsigned long)reload);

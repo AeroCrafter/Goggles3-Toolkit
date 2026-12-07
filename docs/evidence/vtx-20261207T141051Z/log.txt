@@ -1,0 +1,73 @@
+22:10:51 watching for analog VTX for 2400s, evidence -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141051Z
+22:10:52 tune: mode=1 freq=5865MHz signal=-37dBm cvbs=0
+22:10:52 CVBS lost mode=1 freq=5865MHz signal=-37dBm hsync=95
+22:10:56 tune: mode=1 freq=5865MHz signal=-37dBm cvbs=0
+22:11:00 tune: mode=1 freq=5825MHz signal=-67dBm cvbs=0
+22:11:04 tune: mode=1 freq=5805MHz signal=-67dBm cvbs=0
+22:11:07 tune: mode=1 freq=5785MHz signal=-67dBm cvbs=0
+22:11:11 tune: mode=1 freq=5785MHz signal=-67dBm cvbs=0
+22:11:11 candidate carrier on 5785MHz (-67 dBm) -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141051Z/canvas-carrier-5785MHz-1796652671.png
+22:11:15 tune: mode=1 freq=5745MHz signal=-67dBm cvbs=0
+22:11:19 tune: mode=1 freq=5745MHz signal=-67dBm cvbs=0
+22:11:22 tune: mode=1 freq=5733MHz signal=-37dBm cvbs=0
+22:11:22 … mode=1 freq=5733MHz signal=-37dBm cvbs=0 hsync=95
+22:11:26 tune: mode=1 freq=5733MHz signal=-37dBm cvbs=0
+22:11:30 tune: mode=1 freq=5752MHz signal=-67dBm cvbs=0
+22:11:33 tune: mode=1 freq=5771MHz signal=-67dBm cvbs=0
+22:11:34 candidate carrier on 5771MHz (-67 dBm) -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141051Z/canvas-carrier-5771MHz-1796652693.png
+22:11:37 tune: mode=1 freq=5790MHz signal=-67dBm cvbs=0
+22:11:41 tune: mode=1 freq=5828MHz signal=-67dBm cvbs=0
+22:11:45 tune: mode=1 freq=5828MHz signal=-67dBm cvbs=0
+22:11:48 tune: mode=1 freq=5847MHz signal=-67dBm cvbs=0
+22:11:52 tune: mode=1 freq=5866MHz signal=-67dBm cvbs=0
+22:11:56 tune: mode=1 freq=5705MHz signal=-37dBm cvbs=0
+22:11:56 candidate carrier on 5705MHz (-37 dBm) -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141051Z/canvas-carrier-5705MHz-1796652716.png
+22:11:56 … mode=1 freq=5705MHz signal=-37dBm cvbs=0 hsync=95
+22:12:00 tune: mode=1 freq=5665MHz signal=-67dBm cvbs=0
+22:12:03 tune: mode=1 freq=5665MHz signal=-67dBm cvbs=0
+22:12:07 tune: mode=1 freq=5885MHz signal=-67dBm cvbs=0
+22:12:11 tune: mode=1 freq=5905MHz signal=-38dBm cvbs=0
+22:12:14 tune: mode=1 freq=5925MHz signal=-37dBm cvbs=0
+22:12:18 tune: mode=1 freq=5945MHz signal=-67dBm cvbs=0
+22:12:18 candidate carrier on 5945MHz (-67 dBm) -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141051Z/canvas-carrier-5945MHz-1796652738.png
+22:12:22 tune: mode=1 freq=5740MHz signal=-67dBm cvbs=0
+22:12:26 tune: mode=1 freq=5740MHz signal=-37dBm cvbs=0
+22:12:29 tune: mode=1 freq=5780MHz signal=-67dBm cvbs=0
+22:12:29 … mode=1 freq=5780MHz signal=-67dBm cvbs=0 hsync=100
+22:12:33 tune: mode=1 freq=5780MHz signal=-67dBm cvbs=0
+22:12:37 tune: mode=1 freq=5800MHz signal=-37dBm cvbs=0
+22:12:40 tune: mode=1 freq=5840MHz signal=-67dBm cvbs=0
+22:12:41 candidate carrier on 5840MHz (-67 dBm) -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141051Z/canvas-carrier-5840MHz-1796652760.png
+22:12:44 tune: mode=1 freq=5860MHz signal=-67dBm cvbs=0
+22:12:48 tune: mode=1 freq=5860MHz signal=-67dBm cvbs=0
+22:12:52 tune: mode=1 freq=5880MHz signal=-67dBm cvbs=0
+22:12:55 tune: mode=1 freq=5695MHz signal=-67dBm cvbs=0
+22:12:59 tune: mode=1 freq=5732MHz signal=-68dBm cvbs=0
+22:13:03 tune: mode=1 freq=5732MHz signal=-67dBm cvbs=0
+22:13:03 candidate carrier on 5732MHz (-67 dBm) -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141051Z/canvas-carrier-5732MHz-1796652783.png
+22:13:03 … mode=1 freq=5732MHz signal=-67dBm cvbs=0 hsync=100
+22:13:06 tune: mode=1 freq=5769MHz signal=-68dBm cvbs=0
+22:13:10 tune: mode=1 freq=5806MHz signal=-37dBm cvbs=0
+22:13:14 tune: mode=1 freq=5880MHz signal=-67dBm cvbs=0
+22:13:17 tune: mode=1 freq=5917MHz signal=-67dBm cvbs=0
+22:13:21 tune: mode=1 freq=5653MHz signal=-67dBm cvbs=0
+22:13:25 tune: mode=1 freq=5703MHz signal=-37dBm cvbs=0
+22:13:25 candidate carrier on 5703MHz (-37 dBm) -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141051Z/canvas-carrier-5703MHz-1796652805.png
+22:13:29 tune: mode=1 freq=5703MHz signal=-67dBm cvbs=0
+22:13:32 tune: mode=1 freq=5753MHz signal=-67dBm cvbs=0
+22:13:36 tune: mode=1 freq=5803MHz signal=-67dBm cvbs=0
+22:13:36 … mode=1 freq=5803MHz signal=-67dBm cvbs=0 hsync=100
+22:13:40 tune: mode=1 freq=5853MHz signal=-67dBm cvbs=0
+22:13:43 tune: mode=1 freq=5953MHz signal=-67dBm cvbs=0
+22:13:47 tune: mode=1 freq=5865MHz signal=-67dBm cvbs=0
+22:13:48 candidate carrier on 5865MHz (-67 dBm) -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141051Z/canvas-carrier-5865MHz-1796652827.png
+22:13:51 tune: mode=1 freq=5865MHz signal=-67dBm cvbs=0
+22:13:55 tune: mode=1 freq=5825MHz signal=-67dBm cvbs=0
+22:13:59 tune: mode=1 freq=5805MHz signal=-66dBm cvbs=0
+22:14:02 tune: mode=1 freq=5805MHz signal=-67dBm cvbs=0
+22:14:06 tune: mode=1 freq=5765MHz signal=-67dBm cvbs=0
+22:14:06 … mode=1 freq=5765MHz signal=-67dBm cvbs=0 hsync=100
+22:14:10 tune: mode=1 freq=5745MHz signal=-67dBm cvbs=0
+22:14:10 candidate carrier on 5745MHz (-67 dBm) -> /Users/derek/AI-Agent-Workspace/Goggles3-Toolkit/docs/evidence/vtx-20261207T141051Z/canvas-carrier-5745MHz-1796652850.png
+22:14:13 tune: mode=1 freq=5745MHz signal=-67dBm cvbs=0
+22:14:17 tune: mode=1 freq=5725MHz signal=-67dBm cvbs=0

@@ -1,0 +1,80 @@
+[1796653427] === odji-mods loader start, pid 28519 ===
+[1796653427] mods: none for setsid (no preload.setsid.list)
+[1796653427] mods loaded: 0
+[1796653429] === odji-mods loader start, pid 28519 ===
+[1796653429] mod loaded: analog-menu v0.3.0 (mod_analog_menu.so)
+[1796653429] mod loaded: display-hook v0.1.0 (mod_display_hook.so)
+[1796653429] mod loaded: input-guard v0.1.0 (mod_input_guard.so)
+[1796653429] mod loaded: menu-inject v0.1.0 (mod_menu_inject.so)
+[1796653429] mod loaded: sdr-view v0.1.0 (mod_sdr_view.so)
+[1796653429] mods loaded: 5
+[1796653430] === odji-mods loader start, pid 28590 ===
+[1796653430] mods: none for sh (no preload.sh.list)
+[1796653430] mods loaded: 0
+[1796653430] === odji-mods loader start, pid 28594 ===
+[1796653430] mods: none for sync (no preload.sync.list)
+[1796653430] mods loaded: 0
+[1796653435] === odji-mods loader start, pid 28650 ===
+[1796653435] mods: none for sh (no preload.sh.list)
+[1796653435] mods loaded: 0
+[1796653435] === odji-mods loader start, pid 28650 ===
+[1796653435] mods: none for unrd (no preload.unrd.list)
+[1796653435] mods loaded: 0
+[1796653435] === odji-mods loader start, pid 28655 ===
+[1796653435] mods: none for sh (no preload.sh.list)
+[1796653435] mods loaded: 0
+[1796653435] === odji-mods loader start, pid 28655 ===
+[1796653435] mods: none for unrd (no preload.unrd.list)
+[1796653435] mods loaded: 0
+[1796653435] === odji-mods loader start, pid 28662 ===
+[1796653435] mods: none for sh (no preload.sh.list)
+[1796653435] mods loaded: 0
+[1796653435] === odji-mods loader start, pid 28662 ===
+[1796653435] mods: none for unrd (no preload.unrd.list)
+[1796653435] mods loaded: 0
+[1796653435] === odji-mods loader start, pid 28668 ===
+[1796653435] mods: none for sh (no preload.sh.list)
+[1796653435] mods loaded: 0
+[1796653435] === odji-mods loader start, pid 28668 ===
+[1796653435] mods: none for unrd (no preload.unrd.list)
+[1796653435] mods loaded: 0
+[1796653435] === odji-mods loader start, pid 28675 ===
+[1796653435] mods: none for sh (no preload.sh.list)
+[1796653435] mods loaded: 0
+[1796653435] === odji-mods loader start, pid 28675 ===
+[1796653435] mods: none for unrd (no preload.unrd.list)
+[1796653435] mods loaded: 0
+[1796653436] === odji-mods loader start, pid 28681 ===
+[1796653436] mods: none for sh (no preload.sh.list)
+[1796653436] mods loaded: 0
+[1796653436] === odji-mods loader start, pid 28681 ===
+[1796653436] mods: none for unrd (no preload.unrd.list)
+[1796653436] mods loaded: 0
+[1796653441] === odji-mods loader start, pid 28754 ===
+[1796653441] mods: none for sh (no preload.sh.list)
+[1796653441] mods loaded: 0
+[1796653442] === odji-mods loader start, pid 28754 ===
+[1796653442] mods: none for pg_tool (no preload.pg_tool.list)
+[1796653442] mods loaded: 0
+[1796653442] === odji-mods loader start, pid 28773 ===
+[1796653442] mods: none for sh (no preload.sh.list)
+[1796653442] mods loaded: 0
+[1796653442] === odji-mods loader start, pid 28776 ===
+[1796653442] mods: none for sh (no preload.sh.list)
+[1796653442] mods loaded: 0
+[1796653442] === odji-mods loader start, pid 28776 ===
+[1796653442] mods: none for setprop (no preload.setprop.list)
+[1796653442] mods loaded: 0
+[1796653444] === odji-mods loader start, pid 28804 ===
+[1796653444] mods: none for sh (no preload.sh.list)
+[1796653444] mods loaded: 0
+[1796653444] === odji-mods loader start, pid 28808 ===
+[1796653444] mods: none for sh (no preload.sh.list)
+[1796653444] mods loaded: 0
+[1796653445] === odji-mods loader start, pid 28851 ===
+[1796653445] mods: none for sh (no preload.sh.list)
+[1796653445] mods loaded: 0
+[1796653445] === odji-mods loader start, pid 28851 ===
+[1796653445] mods: none for rm (no preload.rm.list)
+[1796653445] mods loaded: 0
+[1796653459] crash-guard: boot marked clean after 30s (frames=128)

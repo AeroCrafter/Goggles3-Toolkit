@@ -228,7 +228,11 @@ public final class AnalogInstaller: @unchecked Sendable {
             }
         }
         adbShell("chmod 644 /data/local/tmp/odji/libodji_loader.so /data/local/tmp/odji/mods/*.so; "
-                 + "rmdir /data/local/tmp/odji/enabled 2>/dev/null; touch /data/local/tmp/odji/menu-inject-on; "
+                 + "rmdir /data/local/tmp/odji/enabled 2>/dev/null; "
+                 // fw 1600: the in-UI sidebar vtable relies on the stock
+                 // dji_services domain; our su-domain UI can crash-loop if it
+                 // patches the wrong object.  Keep it opt-in until verified.
+                 + "rm -f /data/local/tmp/odji/menu-inject-on; "
                  + "rm -f /data/local/tmp/odji/analog-on /data/local/tmp/odji/overlay-on /data/local/tmp/odji/analog.cmd")
     }
 
@@ -311,8 +315,10 @@ public final class AnalogInstaller: @unchecked Sendable {
         log("SDR hook 已在线（PING OK）。")
 
         log("[3/5] 启动 s2_sdr_daemon…")
+        // setsid is required: a plain nohup child of the adb shell can get SIGHUP'd
+        // when the USB session tears down (observed on a cold-start install).
         adbShell("pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.3; "
-                 + "nohup /data/local/tmp/s2_sdr_daemon --daemon >/data/local/tmp/odji/sdr-daemon.log 2>&1 </dev/null & "
+                 + "setsid /data/local/tmp/s2_sdr_daemon --daemon >/data/local/tmp/odji/sdr-daemon.log 2>&1 </dev/null & "
                  + "sleep 2; ps -A | grep '[s]2_sdr_daemon'")
         if runScan {
             adbShell("echo 'search common' >> /data/local/tmp/odji/analog.cmd")
@@ -342,14 +348,39 @@ public final class AnalogInstaller: @unchecked Sendable {
             }
         }
         if !healthy {
-            log("⚠️ 注入的 UI 未在 10 秒内出帧，自动回滚原厂状态…")
-            adbShell("/data/local/tmp/s2_usb3_ctl restore 2>/dev/null; "
-                     + "pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.5")
-            _ = restoreStockUI()
-            log("已回滚原厂 UI。请重试安装，或给眼镜断电重启。")
-            return false
+            // "No frame" is not the same as "dead UI": the panel is blanked
+            // while the goggles are off the head.  Only roll back when the
+            // process is actually gone or the display hook never resolved.
+            let uiPID = adbShell("pidof dji_glasses").output.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hook = adbShell("cat /data/local/tmp/odji/display-hook.state 2>/dev/null").output
+            let hookReady = hook.contains("real=0x") && !hook.contains("real=0x0")
+            if !uiPID.isEmpty && hookReady {
+                log("UI 进程与 display hook 均在线；未出帧可能是未佩戴/息屏，保留注入状态。")
+            } else {
+                log("⚠️ 注入的 UI 没有存活（pid=\(uiPID.isEmpty ? "无" : uiPID) hook=\(hookReady)），自动回滚原厂状态…")
+                adbShell("/data/local/tmp/s2_usb3_ctl restore 2>/dev/null; "
+                         + "pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.5")
+                _ = restoreStockUI()
+                log("已回滚原厂 UI。请重试安装，或给眼镜断电重启。")
+                return false
+            }
+        } else {
+            log("UI 渲染健康检查通过。")
         }
-        log("UI 渲染健康检查通过。")
+        // Supervisor: the daemon must still be alive now. On a cold-start install the
+        // first instance occasionally got reaped shortly after launch; restart it and
+        // verify rather than leaving the goggles half-configured.
+        var daemonAlive = false
+        for attempt in 0..<3 {
+            let pid = adbShell("pidof s2_sdr_daemon").output.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !pid.isEmpty { daemonAlive = true; break }
+            log("守护进程不在，第 \(attempt + 1) 次重启…")
+            adbShell("pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.3; "
+                     + "setsid /data/local/tmp/s2_sdr_daemon --daemon >/data/local/tmp/odji/sdr-daemon.log 2>&1 </dev/null & "
+                     + "sleep 2")
+            Thread.sleep(forTimeInterval: 1.0)
+        }
+        log(daemonAlive ? "SDR 守护进程在线。" : "⚠️ SDR 守护进程未能保持运行（可再次点击安装）。")
 
         log("[5/5] 完成")
         let status = self.status()
@@ -396,6 +427,236 @@ public final class AnalogInstaller: @unchecked Sendable {
         }
         log("已恢复原厂 UI。SDR hook 仍驻留内存，断电重启后完全消失。")
         return true
+    }
+
+    // MARK: - Goggles-side analog control (works even when physical input is unavailable)
+
+    @discardableResult
+    private func appendAnalogCommand(_ line: String) -> Bool {
+        let r = adbShell("echo '\(line.replacingOccurrences(of: "'", with: ""))' >> /data/local/tmp/odji/analog.cmd")
+        if r.status != 0 { log("写入 analog.cmd 失败。") }
+        return r.status == 0
+    }
+
+    @discardableResult
+    public func showAnalogOverlay(_ show: Bool) -> Bool {
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return false }
+        let r = show
+            ? adbShell("touch /data/local/tmp/odji/analog-on")
+            : adbShell("rm -f /data/local/tmp/odji/analog-on")
+        return r.status == 0
+    }
+
+    /// Switch the Sparrow2 RF path between stock digital and analog RX.  This
+    /// is the same command the goggles' ODJI menu writes; it is deliberately
+    /// available from the Mac because the in-goggle 5-way reader needs stock
+    /// UI-domain input access.
+    @discardableResult
+    public func setAnalogMode(_ on: Bool,
+                              band: String = "A",
+                              channel: Int = 1,
+                              freqMHz: Int = 5865) -> Bool {
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return false }
+        if on {
+            _ = showAnalogOverlay(true)
+            guard appendAnalogCommand("set-mode analog band \(band) ch \(channel) freq \(freqMHz)") else { return false }
+        } else {
+            _ = showAnalogOverlay(false)
+            guard appendAnalogCommand("set-mode digital") else { return false }
+        }
+        // The daemon polls analog.cmd and retunes the RF; give it up to ~4 s.
+        var mode: Int?
+        var freq: Int?
+        for _ in 0..<8 {
+            Thread.sleep(forTimeInterval: 0.5)
+            let text = adbShell("cat /data/local/tmp/odji/analog.status 2>/dev/null").output
+            mode = nil; freq = nil
+            for line in text.split(separator: "\n") {
+                let parts = line.split(separator: "=", maxSplits: 1)
+                guard parts.count == 2 else { continue }
+                let v = String(parts[1]).trimmingCharacters(in: .whitespaces)
+                if parts[0] == "mode" { mode = Int(v) }
+                if parts[0] == "freq_mhz" { freq = Int(v) }
+            }
+            if on ? mode == 1 : mode == 0 { break }
+        }
+        log(on ? "模拟模式：mode=\(mode ?? -1) freq=\(freq ?? -1) MHz"
+               : "数字模式：mode=\(mode ?? -1)")
+        return on ? mode == 1 : mode == 0
+    }
+
+    @discardableResult
+    public func searchAnalogChannels() -> Bool {
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return false }
+        _ = showAnalogOverlay(true)
+        return appendAnalogCommand("search all")
+    }
+
+    // MARK: - Independent device toggles (GPS / FCC)
+
+    /// GPS receiver state is controlled through the Unisoc GNSS power gate.
+    /// The stock dji_sys re-opens the gate once per second, so "off" is a
+    /// small keeper loop (not a sysfs unbind, which is not cleanly reversible).
+    public struct DeviceToolsStatus: Sendable {
+        public var gpsStatus: Int?
+        public var gpsKeeperPID: Int?
+        public var fccRoots: [String] = []
+        public var fccPresent = false
+        public var countryCode = ""
+        public init() {}
+        public var gpsOff: Bool { gpsKeeperPID != nil && gpsStatus == 0 }
+    }
+
+    public func deviceToolsStatus() -> DeviceToolsStatus {
+        var s = DeviceToolsStatus()
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return s }
+        s.gpsStatus = Int(adbShell("cat /sys/devices/virtual/misc/gnss_common_ctl/gnss_status 2>/dev/null")
+            .output.trimmingCharacters(in: .whitespacesAndNewlines))
+        if let pid = Int(adbShell("cat /data/local/tmp/odji/gps_keeper.pid 2>/dev/null")
+            .output.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0 {
+            let alive = adbShell("kill -0 \(pid) 2>/dev/null").status == 0
+            s.gpsKeeperPID = alive ? pid : nil
+        }
+        s.countryCode = adbShell("getprop persist.sys.country_code").output
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        s.fccRoots = sdRoots()
+        s.fccPresent = s.fccRoots.contains {
+            adbShell("ls \($0)/ham_cfg_support 2>/dev/null").output
+                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        }
+        return s
+    }
+
+    private func sdRoots() -> [String] {
+        let text = adbShell("mount 2>/dev/null").output
+        var roots = Set<String>()
+        for line in text.split(separator: "\n") {
+            guard line.contains("sdcard") || line.contains("media_rw") else { continue }
+            let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            guard parts.count >= 3, parts[1] == "on" else { continue }
+            let path = String(parts[2])
+            if !path.contains("emulated") { roots.insert(path) }
+        }
+        return roots.sorted()
+    }
+
+    private func deployGPSKeeper() -> Bool {
+        let src = resources.appendingPathComponent("gps_keeper.sh")
+        guard FileManager.default.fileExists(atPath: src.path) else {
+            log("缺少 gps_keeper.sh，无法关闭 GPS。")
+            return false
+        }
+        adbShell("mkdir -p /data/local/tmp/odji")
+        let r = adb(["push", src.path, "/data/local/tmp/odji/gps_keeper.sh"])
+        guard r.status == 0 else { log("GPS keeper 推送失败。"); return false }
+        adbShell("chmod 755 /data/local/tmp/odji/gps_keeper.sh")
+        return true
+    }
+
+    /// Closes the GNSS power gate and keeps it closed until gpsOn().
+    public func gpsOff() -> Bool {
+        log("=== 关闭眼镜 GPS（可逆，GNSS 电源门控） ===")
+        adb(["start-server"])
+        guard gogglesTransport() != nil, deployGPSKeeper() else { return false }
+        adbShell("p=$(cat /data/local/tmp/odji/gps_keeper.pid 2>/dev/null); "
+                 + "[ -n \"$p\" ] && kill $p 2>/dev/null; rm -f /data/local/tmp/odji/gps_keeper.pid")
+        adbShell("nohup /data/local/tmp/odji/gps_keeper.sh >/dev/null 2>&1 & "
+                 + "echo $! > /data/local/tmp/odji/gps_keeper.pid")
+        Thread.sleep(forTimeInterval: 1.5)
+        let s = deviceToolsStatus()
+        log(s.gpsOff ? "GPS 已关闭（GNSS 无定位）。" : "GPS 关闭未生效（keeper pid \(s.gpsKeeperPID ?? 0) status \(s.gpsStatus ?? -1)）。")
+        return s.gpsOff
+    }
+
+    /// Stops the keeper and re-opens the GNSS power gate.
+    public func gpsOn() -> Bool {
+        log("=== 恢复眼镜 GPS ===")
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return false }
+        adbShell("p=$(cat /data/local/tmp/odji/gps_keeper.pid 2>/dev/null); "
+                 + "[ -n \"$p\" ] && kill $p 2>/dev/null; rm -f /data/local/tmp/odji/gps_keeper.pid; "
+                 + "echo 1 > /sys/devices/virtual/misc/gnss_common_ctl/gnss_power_enable 2>/dev/null")
+        Thread.sleep(forTimeInterval: 1)
+        let s = deviceToolsStatus()
+        log(s.gpsStatus == 1 ? "GPS 已恢复。" : "GPS 恢复未确认（status \(s.gpsStatus ?? -1)）。")
+        return s.gpsStatus == 1
+    }
+
+    /// Creates/removes the empty ham_cfg_support file at the SD-card root.
+    /// The goggles read it at boot; a power-cycle is required for FCC/HAM mode.
+    public func fccSet(_ on: Bool) -> Bool {
+        log("=== \(on ? "写入" : "移除") FCC/HAM 解锁文件 ===")
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return false }
+        let roots = sdRoots()
+        guard !roots.isEmpty else {
+            log("未检测到 microSD 卡。FCC/HAM 解锁文件必须放在 SD 卡根目录，请插入卡后重试。")
+            return false
+        }
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("ham_cfg_support")
+        FileManager.default.createFile(atPath: tmp.path, contents: Data())
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        var ok = true
+        for root in roots {
+            let target = root + "/ham_cfg_support"
+            if on {
+                let r = adb(["push", tmp.path, target])
+                if r.status != 0 {
+                    let s = adbShell(": > \(target)")
+                    if s.status != 0 { ok = false; log("写入失败：\(target)") }
+                }
+            } else {
+                let s = adbShell("rm -f \(target)")
+                if s.status != 0 { ok = false; log("删除失败：\(target)") }
+            }
+        }
+        if on && ok { log("已写入 \(roots.count) 个 SD 卡根目录；请给眼镜断电重启以生效。") }
+        return ok
+    }
+
+    /// Mac-side fallback for the FCC file.  The goggles' /mnt/media_rw/sdcard0
+    /// is not writable from the su domain, so the user can pop the microSD and
+    /// let the Mac write the empty file at the volume root.
+    public func writeFCCFile(to volume: URL) -> Bool {
+        let target = volume.appendingPathComponent("ham_cfg_support", isDirectory: false)
+        if FileManager.default.fileExists(atPath: target.path) {
+            log("SD 卡根目录已存在 ham_cfg_support。")
+            return true
+        }
+        guard FileManager.default.isWritableFile(atPath: volume.path) else {
+            log("该卷不可写：\(volume.path)")
+            return false
+        }
+        let ok = FileManager.default.createFile(atPath: target.path, contents: Data())
+        log(ok ? "已写入 \(target.path)（0 字节）；请插回眼镜并断电重启。" : "写入失败：\(target.path)")
+        return ok
+    }
+
+    public func removeFCCFile(from volume: URL) -> Bool {
+        let target = volume.appendingPathComponent("ham_cfg_support", isDirectory: false)
+        do {
+            try FileManager.default.removeItem(at: target)
+            log("已移除 \(target.path)")
+            return true
+        } catch CocoaError.fileNoSuchFile {
+            log("该卷没有 ham_cfg_support。")
+            return true
+        } catch {
+            log("移除失败：\(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// One combined action: FCC file (needs a power-cycle) + GPS off now.
+    public func fccAndGPSOff() -> Bool {
+        let fcc = fccSet(true)
+        let gps = gpsOff()
+        if fcc { log("提醒：FCC 需要断电重启；重启后模拟接收为易失方案，App 的「自动安装」可自动恢复。") }
+        return fcc && gps
     }
 
     // MARK: - Status

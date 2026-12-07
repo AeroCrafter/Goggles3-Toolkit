@@ -1,0 +1,15 @@
+link=1
+armed=0
+signal_db=-67
+temp_c=42
+frames=68
+uptime_s=72
+die=Sparrow2-USB3-5G
+air_model=Sparrow2-Internal-SDR
+air_sw=s2-ap-hook-b4
+air_hw=Sparrow2-RXDFE
+scan_mask=0049000000002489249249
+mode=1
+freq_mhz=5865
+hsync=100
+cvbs=0

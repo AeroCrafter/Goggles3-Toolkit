@@ -1,0 +1,12 @@
+[PASS] root ADB — uid=0(root) gid=0(root) groups=0(root),1004(input),1007(log),1011(adb),1015(sdcard_rw),1028(sdcard_r
+[PASS] s2_sdr_daemon running
+[PASS] dji_glasses running
+[PASS] analog.status present — link=1 armed=0 signal_db=-63 temp_c=42 frames=236 uptime_s=168 die=Sparrow2-USB3-5G air_model=Sparrow2-Internal-SDR air_sw=s2-ap-hook-b4 air_hw=Sparrow2-RXDFE s
+[PASS] Sparrow2 die identity — Sparrow2-USB3-5G
+[PASS] UI telemetry (mode=freq) — mode=1 freq=5865 signal=-63 cvbs=0
+[INFO] RF link=1 signal=-63dBm cvbs=0 (link=1/cvbs=1 requires a powered analog VTX on the tuned channel)
+[PASS] 47-channel scan produced — 16 raw hits in last scan
+[PASS] UI mods loaded — 5 mod-loaded lines in tail
+canvas: mode=1 freq=0MHz signal=-50dBm hsync=100 -> canvas.png
+[INFO] cvbs=0 → no analog video lock right now (power the VTX and pick its channel)
+[PASS] manual step: stock UI replaced by ODJI UI — look at the goggles (long-press BACK >1.2 s)
