@@ -217,7 +217,7 @@ public final class AnalogInstaller: @unchecked Sendable {
         push(prebuiltURL.appendingPathComponent("libodji_loader.so"),
              to: "/data/local/tmp/odji/libodji_loader.so")
         for mod in ["mod_analog_menu.so", "mod_display_hook.so", "mod_input_guard.so",
-                    "mod_menu_inject.so", "mod_sdr_view.so"] {
+                    "mod_menu_inject.so", "mod_sdr_view.so", "mod_reverse_view.so"] {
             push(prebuiltURL.appendingPathComponent(mod), to: "/data/local/tmp/odji/mods/\(mod)")
         }
         let themes = resources.appendingPathComponent("themes", isDirectory: true)
@@ -510,6 +510,34 @@ public final class AnalogInstaller: @unchecked Sendable {
         guard gogglesTransport() != nil else { return false }
         _ = showAnalogOverlay(true)
         return appendAnalogCommand("search all")
+    }
+
+    // MARK: - Reverse cast (Mac -> goggles over USB)
+
+    /// Enable/disable the USB reverse-cast overlay.  It suppresses the SDR
+    /// overlay (`sdr-view-off`) and the ODJI menu (`analog-on`) so the Mac
+    /// frame is the only thing drawn.
+    @discardableResult
+    public func setReverseCast(_ on: Bool) -> Bool {
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return false }
+        if on {
+            adbShell("touch /data/local/tmp/odji/reverse-on /data/local/tmp/odji/sdr-view-off; "
+                     + "rm -f /data/local/tmp/odji/analog-on")
+        } else {
+            adbShell("rm -f /data/local/tmp/odji/reverse-on /data/local/tmp/odji/sdr-view-off")
+        }
+        return true
+    }
+
+    /// Push exactly 64-byte header + 640x360 BGRA pixels.
+    @discardableResult
+    public func pushReverseFrame(_ data: Data) -> Bool {
+        guard gogglesTransport() != nil else { return false }
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("reverse-canvas.bin")
+        do { try data.write(to: tmp, options: .atomic) } catch { return false }
+        let r = adb(["push", tmp.path, "/data/local/tmp/odji/reverse-canvas.bin"])
+        return r.status == 0
     }
 
     // MARK: - Independent device toggles (GPS / FCC)

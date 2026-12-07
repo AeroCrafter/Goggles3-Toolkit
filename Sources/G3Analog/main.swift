@@ -54,6 +54,12 @@ if let band = argumentValue("--analog-tune") {
     exit(installer.setAnalogMode(true, band: b, channel: ch, freqMHz: f) ? 0 : 1)
 }
 if let key = argumentValue("--key") { exit(installer.sendKey(key) ? 0 : 1) }
+if args.contains("--reverse-on") { exit(installer.setReverseCast(true) ? 0 : 1) }
+if args.contains("--reverse-off") { exit(installer.setReverseCast(false) ? 0 : 1) }
+if let path = argumentValue("--reverse-frame") {
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { exit(2) }
+    exit(installer.pushReverseFrame(data) ? 0 : 1)
+}
 if args.contains("--analog-on") { exit(installer.setAnalogMode(true) ? 0 : 1) }
 if args.contains("--analog-off") { exit(installer.setAnalogMode(false) ? 0 : 1) }
 if args.contains("--analog-overlay-on") { exit(installer.showAnalogOverlay(true) ? 0 : 1) }

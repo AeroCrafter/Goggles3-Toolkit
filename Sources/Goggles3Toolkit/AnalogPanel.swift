@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import Foundation
 import G3AnalogCore
 import SwiftUI
@@ -19,6 +20,9 @@ final class AnalogPanelModel: ObservableObject {
     @Published var fccVolumeMessage: String?
     @Published var showFCCWizard = false
     @Published var fccArmedLocal = UserDefaults.standard.bool(forKey: "g3.fcc.armed")
+    @Published var reverseActive = false
+    @Published var reverseFrames = 0
+    @Published var reverseMessage: String?
     /// Auto-install whenever the goggles show up on USB (persisted in UserDefaults).
     @Published var autoInstall: Bool {
         didSet { UserDefaults.standard.set(autoInstall, forKey: Self.autoKey) }
@@ -32,6 +36,9 @@ final class AnalogPanelModel: ObservableObject {
     private var installer: AnalogInstaller?
     private var timer: Timer?
     private var pollInFlight = false
+    private var reverseTimer: Timer?
+    private var reverseInFlight = false
+    private var reverseSeq: UInt32 = 0
 
     init() {
         autoInstall = UserDefaults.standard.bool(forKey: Self.autoKey)
@@ -216,6 +223,88 @@ final class AnalogPanelModel: ObservableObject {
         }
     }
 
+    // MARK: - Reverse cast (Mac screen -> goggles over USB)
+
+    func toggleReverseCast() {
+        reverseActive ? stopReverseCast() : startReverseCast()
+    }
+
+    private func startReverseCast() {
+        guard let installer else { return }
+        guard status.adbPresent else {
+            reverseMessage = "需要先开启 ADB / 安装模拟接收。"
+            return
+        }
+        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
+            reverseMessage = "请在 系统设置 → 隐私与安全性 → 屏幕录制 中允许 Goggles3 Toolkit，然后重试。"
+            return
+        }
+        reverseMessage = nil
+        reverseFrames = 0
+        reverseActive = true
+        Task.detached(priority: .userInitiated) { _ = installer.setReverseCast(true) }
+        reverseTimer?.invalidate()
+        reverseTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.captureReverseFrame() }
+        }
+    }
+
+    private func stopReverseCast() {
+        reverseTimer?.invalidate()
+        reverseTimer = nil
+        reverseActive = false
+        guard let installer else { return }
+        Task.detached(priority: .userInitiated) { _ = installer.setReverseCast(false) }
+    }
+
+    private func captureReverseFrame() {
+        guard reverseActive, !reverseInFlight,
+              let image = CGDisplayCreateImage(CGMainDisplayID()),
+              let installer else { return }
+        reverseInFlight = true
+        let seq = reverseSeq
+        reverseSeq &+= 1
+        guard let data = Self.reverseFrame(from: image, seq: seq) else {
+            reverseInFlight = false
+            return
+        }
+        Task.detached(priority: .userInitiated) {
+            let ok = installer.pushReverseFrame(data)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.reverseInFlight = false
+                if ok { self.reverseFrames += 1 }
+            }
+        }
+    }
+
+    private static func reverseFrame(from image: CGImage, seq: UInt32) -> Data? {
+        let w = 640, h = 360, bytesPerRow = w * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * h)
+        let space = CGColorSpaceCreateDeviceRGB()
+        let info = CGBitmapInfo.byteOrder32Little.rawValue
+            | CGImageAlphaInfo.premultipliedFirst.rawValue
+        return pixels.withUnsafeMutableBytes { raw -> Data? in
+            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h,
+                                      bitsPerComponent: 8, bytesPerRow: bytesPerRow,
+                                      space: space, bitmapInfo: info) else { return nil }
+            ctx.interpolationQuality = .medium
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            var data = Data(capacity: 64 + raw.count)
+            func put(_ v: UInt32) {
+                var x = v.littleEndian
+                withUnsafeBytes(of: &x) { data.append(contentsOf: $0) }
+            }
+            put(0x43564552) // "REVC"
+            put(UInt32(w))
+            put(UInt32(h))
+            put(seq)
+            data.append(contentsOf: [UInt8](repeating: 0, count: 48))
+            data.append(contentsOf: raw.bindMemory(to: UInt8.self))
+            return data
+        }
+    }
+
     func refreshStatus() {
         guard !busy, !pollInFlight, let installer else { return }
         pollInFlight = true
@@ -325,6 +414,31 @@ struct AnalogPanel: View {
                     .help("Mac 远程按键：su 域读不到 /dev/input 时用这个导航眼镜菜单")
                 } else {
                     Text("打开 ADB 后可在这里切换 DIGITAL / ANALOG。")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
+                Label("反向投屏（Mac → 眼镜）", systemImage: "rectangle.on.rectangle")
+                    .font(.headline)
+                if model.status.adbPresent {
+                    Button(model.reverseActive ? "停止反向投屏" : "开始反向投屏") {
+                        model.toggleReverseCast()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.busy)
+                    Text(model.reverseActive ? "已发送 \(model.reverseFrames) 帧 · 约 5 fps"
+                                             : "把 Mac 主屏缩放到 640×360，经 USB 推到眼镜显示。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let message = model.reverseMessage {
+                        Text(message).font(.caption).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text("需要系统「屏幕录制」权限；开始前会自动关闭 ODJI 叠加，停止后恢复。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("需要 ADB / 模拟接收在线后使用。")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
