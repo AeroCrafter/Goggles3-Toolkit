@@ -26,7 +26,7 @@ PRE="$ROOT/ThirdParty/OpenDJI/prebuilt"
 say() { printf '%s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-"$ADB" devices | grep -q "e3t_zv902" || die "goggles not in ADB mode"
+"$ADB" devices -l | grep -q "e3t_zv902" || die "goggles not in ADB mode"
 "$ADB" shell 'id' | grep -q "uid=0" || die "no root shell"
 
 case "${1:-}" in

@@ -4,7 +4,7 @@
 # Usage: tools/device/test_key_inject.sh   (goggles must be in ADB mode)
 set -eu
 ADB="${ADB:-adb}"
-"$ADB" devices | grep -q "e3t_zv902" || { echo "goggles not in ADB mode" >&2; exit 1; }
+"$ADB" devices -l | grep -q "e3t_zv902" || { echo "goggles not in ADB mode" >&2; exit 1; }
 echo "== input keyevent BACK =="
 "$ADB" shell input keyevent 4 2>&1 || echo "(input keyevent failed)"
 sleep 1
