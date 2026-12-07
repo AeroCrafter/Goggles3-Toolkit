@@ -178,14 +178,36 @@ def inject() -> str | None:
     if not p:
         print("  stock UI not running")
         return None
-    for _ in range(6):
+    out = ""
+    for attempt in range(8):
+        if sh("cat /sys/fs/selinux/enforce").strip() != "0":
+            print("  SELinux flipped back to enforcing, re-applying permissive…")
+            permissive()
         out = sh(f"{INJECTOR} {p} {LOADER}", timeout=240)
         if "detached, done" in out and "handle=0" not in out:
             time.sleep(2)
             print("  injected:", [l for l in out.splitlines() if "dlopen" in l][-1:])
             return p if ui_pid() == p else ui_pid()
+        p = ui_pid() or stable_ui(restart=False)
+        if not p:
+            print("  stock UI disappeared; restarting")
+            p = stable_ui(restart=True)
+        if not p:
+            break
         time.sleep(2)
-    print("  injection failed:", out[-160:])
+    print("  ptrace injection failed:", out[-200:])
+    # Fallback used by earlier sessions: respawn the UI with LD_PRELOAD.  It
+    # renders and shows the overlay, but the stock UI's input handling is less
+    # reliable, so it is only a fallback.
+    script = REPO / "tools" / "device" / "odji_inject.sh"
+    if script.is_file():
+        push(script, f"{DEV}/odji_inject.sh")
+        sh(f"chmod 755 {DEV}/odji_inject.sh; "
+           f"setsid sh {DEV}/odji_inject.sh </dev/null >/dev/null 2>&1 & sleep 6")
+        log = sh(f"tail -12 {ODJI}/loader.log 2>/dev/null")
+        if "mod loaded" in log:
+            print("  fallback: mods loaded via LD_PRELOAD respawn")
+            return ui_pid()
     return None
 
 
