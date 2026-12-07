@@ -75,7 +75,11 @@ recon/venv/bin/python tools/analog/g3_analog_flash.py --duml-only
 - **恢复原厂**：停守护进程 → `s2_usb3_ctl restore`（或 gpio0 复位 Sparrow2）→
   `setprop dji.glasses_service 1` 拉起原厂 UI（已改为上游验证过的属性触发方式；不要用
   `ctl.start`，它不会复活已停止的一次性服务）；
-- **安装日志** 折叠面板可看完整过程。
+- **安装日志** 折叠面板可看完整过程；
+- **连接眼镜后自动安装** 开关（也提供菜单项）：检测到 G3 的 USB 枚举就自动跑完整流程，
+  插上眼镜即可自动刷好（安装失败后 10 分钟内不会重复尝试，恢复原厂会自动关闭该开关）；
+- 未连接时会显示「已检测到眼镜 USB · ADB 未开启」/「未检测到眼镜」，自动安装依赖这个
+  USB 级检测（原生 `g3-duml-adb --presence`，不要求 ADB 已开启）。
 
 App 需要系统 Python 3.8+（macOS 自带 `/usr/bin/python3` 即可，仅一次性 bringup 脚本使用；DUML
 开启器与载荷部署都是原生实现/内置二进制）。
@@ -141,6 +145,8 @@ Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
   - `libodji_loader.so` + `mod_*.so`（NDK r27c, API 28, aarch64）
 - 重新构建：`bash scripts/build-analog-payload.sh`
   （需要 Apple clang、Rust 自带 `rust-lld`、`NDK=/path/to/android-ndk-r27c`；无 NDK 时保留已有 prebuilt 模组。）
+- 原生 DUML 开启器带两组自检：`--selftest`（单帧向量）和 `--selftest-all`
+  （16 个 `07/60..6f` 扫描帧与 MIT 参考实现逐字节一致）；`--presence` 用于 USB 级设备检测。
 - App 内还内置了 **Android platform-tools `adb`**（Apache 2.0，见 `Contents/Resources/analog/adb-NOTICE.txt`）
   与原生 DUML 开启器 `g3-duml-adb`（本仓库 C 实现，只有 DUML v1 帧 + `07/60..6f` 扫描）。
 - 安全范围：只读/接收链路；Sparrow2 hook 硬阻断 TXDFE 与 CP/TX release 寄存器，不能发射。

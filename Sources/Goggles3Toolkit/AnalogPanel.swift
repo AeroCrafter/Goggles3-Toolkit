@@ -11,6 +11,14 @@ final class AnalogPanelModel: ObservableObject {
     @Published var logLines: [String] = []
     @Published var busy = false
     @Published var resourcesMissing = false
+    /// Auto-install whenever the goggles show up on USB (persisted in UserDefaults).
+    @Published var autoInstall: Bool {
+        didSet { UserDefaults.standard.set(autoInstall, forKey: Self.autoKey) }
+    }
+
+    private static let autoKey = "g3.analog.autoInstall"
+    private var lastAutoAttempt = Date.distantPast
+    private var autoCooldown: TimeInterval = 150
 
     private(set) var resources: URL?
     private var installer: AnalogInstaller?
@@ -18,6 +26,7 @@ final class AnalogPanelModel: ObservableObject {
     private var pollInFlight = false
 
     init() {
+        autoInstall = UserDefaults.standard.bool(forKey: Self.autoKey)
         let url = Self.locateResources()
         resources = url
         resourcesMissing = (url == nil)
@@ -60,6 +69,16 @@ final class AnalogPanelModel: ObservableObject {
         if logLines.count > 200 { logLines.removeFirst(logLines.count - 200) }
     }
 
+    /// If enabled, install as soon as the goggles appear on USB (stock or ADB mode).
+    private func maybeAutoInstall() {
+        guard autoInstall, !busy, status.usbPresent else { return }
+        guard !status.adbPresent || !status.daemonRunning else { return }
+        guard Date().timeIntervalSince(lastAutoAttempt) >= autoCooldown else { return }
+        lastAutoAttempt = Date()
+        append("检测到眼镜（USB），自动开始安装…")
+        install()
+    }
+
     func install() {
         guard !busy, let installer else { return }
         busy = true
@@ -71,6 +90,7 @@ final class AnalogPanelModel: ObservableObject {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.phase = ok ? .done : .failed
+                self.autoCooldown = ok ? 150 : 600
                 self.busy = false
                 self.refreshStatus()
             }
@@ -79,9 +99,10 @@ final class AnalogPanelModel: ObservableObject {
 
     func restore() {
         guard !busy, let installer else { return }
+        autoInstall = false
         busy = true
         phase = .restoring
-        append("恢复原厂 UI…")
+        append("恢复原厂 UI（已关闭自动安装）…")
         Task.detached(priority: .userInitiated) {
             let ok = installer.restore()
             await MainActor.run { [weak self] in
@@ -102,6 +123,7 @@ final class AnalogPanelModel: ObservableObject {
                 guard let self else { return }
                 self.status = newStatus
                 self.pollInFlight = false
+                self.maybeAutoInstall()
             }
         }
     }
@@ -137,6 +159,10 @@ struct AnalogPanel: View {
                         .disabled(model.busy || !model.status.adbPresent)
                 }
                 .controlSize(.large)
+                Toggle("连接眼镜后自动安装", isOn: $model.autoInstall)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.callout)
                 if model.status.adbPresent {
                     Text("提示：ADB 模式下 OTG 数字投屏不可用；给眼镜断电重启即可恢复原厂状态（SDR 也会复位）。")
                         .font(.caption2)
@@ -168,8 +194,13 @@ struct AnalogPanel: View {
 
     private var statusRows: some View {
         VStack(alignment: .leading, spacing: 4) {
-            row(model.status.adbPresent ? "已连接 \(model.status.device)" : "未连接 ADB",
-                ok: model.status.adbPresent)
+            if model.status.adbPresent {
+                row("已连接 \(model.status.device)", ok: true)
+            } else if model.status.usbPresent {
+                row("已检测到眼镜 USB · ADB 未开启", ok: false)
+            } else {
+                row("未检测到眼镜（请连接 USB 数据线）", ok: false)
+            }
             if model.status.adbPresent {
                 row("固件 \(model.status.build) · root \(model.status.root ? "已获取" : "无")",
                     ok: model.status.root)

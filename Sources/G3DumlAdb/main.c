@@ -207,6 +207,56 @@ static int probeLoop(void) {
     return 0;
 }
 
+// Is a DJI Goggles 3 USB device present at all (stock DUML mode or ADB mode)?
+// Used by the host app to auto-install once the cable is plugged.
+static int presence(void) {
+    io_iterator_t iterator = IO_OBJECT_NULL;
+    kern_return_t kr = IOServiceGetMatchingServices(
+        kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &iterator);
+    if (kr != KERN_SUCCESS) return 1;
+    io_service_t service;
+    int found = 0;
+    while ((service = IOIteratorNext(iterator)) != IO_OBJECT_NULL) {
+        if (numberProperty(service, CFSTR("idVendor")) == kDJIVendorID &&
+            numberProperty(service, CFSTR("idProduct")) == kGogglesProductID) {
+            found = 1;
+        }
+        IOObjectRelease(service);
+    }
+    IOObjectRelease(iterator);
+    return found ? 0 : 1;
+}
+
+// All 16 scan frames must match the reference host implementation byte-for-byte
+// (generated from the MIT OpenDJI adb_enable.py reference dry-run).
+static int selftestAll(void) {
+    static const char *want[16] = {
+        "550e04662a1b11274007600154fa", "550e04662a1b122740076101f1ef",
+        "550e04662a1b132740076201b2c1", "550e04662a1b142740076301bbc4",
+        "550e04662a1b152740076401988d", "550e04662a1b1627400765013d98",
+        "550e04662a1b1727400766017eb6", "550e04662a1b1827400767012f92",
+        "550e04662a1b192740076801cc15", "550e04662a1b1a27400769016900",
+        "550e04662a1b1b2740076a012a2e", "550e04662a1b1c2740076b01232b",
+        "550e04662a1b1d2740076c010062", "550e04662a1b1e2740076d01a577",
+        "550e04662a1b1f2740076e01e659", "550e04662a1b202740076f0167ba",
+    };
+    for (int i = 0; i < 16; i++) {
+        uint8_t body[8] = {kHostAddr, kTarget, (uint8_t)((0x2711 + i) & 0xFF),
+                           (uint8_t)((0x2711 + i) >> 8), kAck, kCmdSet,
+                           (uint8_t)(0x60 + i), 0x01};
+        uint8_t frame[32];
+        size_t len = buildFrame(frame, body, sizeof body);
+        char hex[64];
+        for (size_t k = 0; k < len; k++) snprintf(hex + 2 * k, 3, "%02x", frame[k]);
+        if (strcmp(hex, want[i]) != 0) {
+            fprintf(stderr, "frame %02x mismatch: got %s want %s\n", 0x60 + i, hex, want[i]);
+            return 1;
+        }
+    }
+    printf("selftest-all ok (16/16 frames)\n");
+    return 0;
+}
+
 static int selftest(void) {
     uint8_t body[8] = {kHostAddr, kTarget, 0x11, 0x27, kAck, kCmdSet, 0x64, 0x01};
     uint8_t frame[32];
@@ -226,6 +276,8 @@ static int selftest(void) {
 
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--selftest") == 0) return selftest();
+    if (argc > 1 && strcmp(argv[1], "--selftest-all") == 0) return selftestAll();
+    if (argc > 1 && strcmp(argv[1], "--presence") == 0) return presence();
     int rc = probeLoop();
     if (rc == 1) {
         fprintf(stderr, "DUML interface not found: goggles may already be in ADB mode, "

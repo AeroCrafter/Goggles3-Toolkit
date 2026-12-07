@@ -28,6 +28,10 @@ struct ToolkitApp: App {
                 Divider()
                 Button("刷新状态") { delegate.analog.refreshStatus() }
                     .keyboardShortcut("r", modifiers: [.command])
+                Divider()
+                Toggle("连接眼镜后自动安装", isOn: Binding(
+                    get: { delegate.analog.autoInstall },
+                    set: { delegate.analog.autoInstall = $0 }))
             }
         }
     }

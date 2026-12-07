@@ -33,6 +33,7 @@ public final class AnalogInstaller: @unchecked Sendable {
     }
 
     public struct Status: Sendable {
+        public var usbPresent = false
         public var adbPresent = false
         public var device = ""
         public var build = ""
@@ -150,6 +151,11 @@ public final class AnalogInstaller: @unchecked Sendable {
             }
         }
         return nil
+    }
+
+    /// True when the goggles are enumerated on USB at all (stock DUML mode or ADB mode).
+    public func gogglesUSBPresent() -> Bool {
+        run(dumlURL, ["--presence"]).status == 0
     }
 
     private func waitForADB(timeout: TimeInterval) -> Bool {
@@ -389,6 +395,7 @@ public final class AnalogInstaller: @unchecked Sendable {
     public func status() -> Status {
         var s = Status()
         s.updatedAt = Date()
+        s.usbPresent = gogglesUSBPresent()
         adb(["start-server"])
         guard let transport = gogglesTransport() else { return s }
         s.adbPresent = true
@@ -426,7 +433,11 @@ public final class AnalogInstaller: @unchecked Sendable {
     }
 
     public func statusSummary(_ s: Status) -> String {
-        if !s.adbPresent { return "眼镜未连接 ADB（原厂或未安装）。" }
+        if !s.adbPresent {
+            return s.usbPresent
+                ? "已检测到眼镜 USB，但 ADB 未开启（点一键安装即可自动开启）。"
+                : "未检测到眼镜 USB。"
+        }
         let signal = s.signalDB.map { "\($0) dBm" } ?? "-"
         let mode = ["digital", "analog", "scan"][safe: s.mode ?? 0] ?? "-"
         let freq = s.frequencyMHz.map { " \($0) MHz" } ?? ""
