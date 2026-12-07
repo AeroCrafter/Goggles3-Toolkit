@@ -116,3 +116,19 @@ LiveView: 14 UDP packet(s), 0 video, 0 bytes H.264.
 结论：USB/RNDIS 通道 + LiveView 订阅都通了，但眼镜端没有推送 H.264 视频——
 需要在眼镜里打开 **图传分享 / Share Liveview（USB 实时画面分享）**，并保持眼镜上有实时画面。
 诊断脚本：`tools/liveview-diag.sh`；证据：`docs/evidence/liveview/`。
+
+
+## 投屏开启步骤（官方 Goggle3 LiveView 项目文档确认，2026-12-07）
+
+来源：https://github.com/knpuma/goggle-3-liveview （MIT，Goggle 3 LiveView 官方仓库）
+与 https://knpuma.github.io/goggle-3-liveview/
+
+1. USB 数据线连接电脑，眼镜开机；
+2. 眼镜：**设置 → 关于 → OTG 有线连接**（OTG Wired Connection）开启；
+3. **分享 LiveView**：**把 5D 按键向后拨**，打开状态菜单，启用 "liveview sharing to a
+   mobile device via Wi-Fi"（图传分享到移动设备）。注意：**虽然设置名字写着 Wi-Fi，
+   视频实际是通过 USB 传给电脑的**，电脑不需要连眼镜的 Wi-Fi；
+4. 没有连接飞机时：保持 **设置 → 相机（Camera）→ 高级相机设置 → 相机画面录制
+   Camera View Recording** 开启，配合 OTG 和 LiveView sharing。
+
+这解释了手动诊断里"眼睛回了 14 个 UDP 包但 0 个视频包"：LiveView 分享开关没打开。
