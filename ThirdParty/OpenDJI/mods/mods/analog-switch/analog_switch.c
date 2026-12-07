@@ -215,43 +215,44 @@ static int as_hook_size(void *ds)
     return n + 1;
 }
 
-/* ---------- At() hook ---------- */
+/* ---------- At() hook: pass-through + capture the extra row only ---------- */
+static void *g_extra_item;
+
 static void *as_hook_at(void *ds, int index)
 {
     int count = g_autoobj ? *(int *)((char *)g_autoobj + AUTO_COUNT_OFF) : -1;
-    if (index >= count - 1)
-        as_log("At(ds=%p, index=%d) live_count=%d", ds, index, count);
     if (index == count && g_at) {
-        void *p0 = g_at(ds, 0);
-        void *p12 = g_at(ds, 12);   /* a distinct stored item if the LUT has 13 slots */
-        void *item = p12 ? p12 : p0;
-        as_log("At(%d): templates idx0=%p idx12=%p chosen=%p (same=%d)",
-               index, p0, p12, item, p0 == p12);
-        if (item && !odji_flag_enabled(AS_SAFE)) {
-            if (odji_flag_enabled(AS_DIR "/sniff-on")) as_scan_item_strings(item, p0);
-            void *str = g_newstr ? g_newstr("ANALOG") : 0;
-            if (str) {
-                /* the canonical caption path: MxBindableBaseRadioGroupMenuItem_
-                 * InitializeWithData calls vtable slot +0x1b0 with an EwString,
-                 * so use the same virtual setter instead of guessing fields. */
-                void **vt = *(void ***)item;
-                void (*setcap)(void *, void *) = vt ? (void (*)(void *, void *))vt[0x1b0 / 8] : 0;
-                if (setcap) {
-                    setcap(item, str);
-                    as_log("caption set via vtable+0x1b0=%p", (void *)setcap);
-                } else {
-                    as_log("vtable caption setter missing");
+        /* Show one more row: let the ORIGINAL At() build a genuine item for
+         * index == live count.  The auto object has a 13-entry type LUT and the
+         * count field only masks rows, so this yields a fully initialised stock
+         * item (no cloning, no fake object). */
+        void *item = g_at(ds, index);
+        as_log("extra row index=%d item=%p", index, item);
+        if (item) {
+            g_extra_item = item;
+            void **vt = *(void ***)item;
+            void *setcap = vt ? vt[0x1b0 / 8] : 0;
+            as_log("extra item vptr=%p caption-setter=%p", vt, setcap);
+            if (setcap) {
+                void *str = g_newstr ? g_newstr("ANALOG") : 0;
+                if (str) {
+                    ((void (*)(void *, void *))setcap)(item, str);
+                    as_log("extra item caption set to ANALOG");
                 }
-                *(void **)((char *)item + 0x8b8) = str;   /* fallback field */
-            }
-            if (g_at) {
-                void (*setidx)(void *, int) = (void (*)(void *, int))
-                    dlsym((void *)0, "MxBindableBaseRadioGroupMenuItem_OnSetMyIndex");
-                if (setidx) { setidx(item, index); as_log("myIndex set"); }
             }
             if (g_setact) {
                 g_setact(item, (void *)as_analog_action, 0);
-                as_log("activation set");
+                as_log("extra item activation set");
+            }
+            if (odji_flag_enabled(AS_DIR "/capset-on") && g_newstr) {
+                void (*setcap)(void *, void *) =
+                    (void (*)(void *, void *))dlsym((void *)0, "MxBindableMenuItem_OnSetCaption");
+                void *str = g_newstr("ANALOG");
+                as_log("OnSetCaption=%p str=%p", (void *)setcap, str);
+                if (setcap && str) {
+                    setcap(item, str);
+                    as_log("extra item caption set via OnSetCaption");
+                }
             }
         }
         return item;

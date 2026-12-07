@@ -58,3 +58,11 @@
   `14-search-page-fullscreen-clean-install.png` 是从 1280×720 **UI 合成层**抓到的
   实时画面：全屏频谱/瀑布/Raceband 信号条（无 VTX 时的"搜台界面"），键位：
   长按 BACK 进出模拟、ENTER 切换搜索页/雪花、UP/DOWN 换台、短按 BACK 退出回 DJI。
+
+## 追加（02:37）：回滚危险模块后重新验证
+- 实验性的"原厂列表加行/改名/静音钩子"会让原厂 UI 在列表导航时卡死/黑屏，**已全部撤掉**
+  （移动到设备 `/data/local/tmp/odji/mods-risky/`，默认注入集恢复为 overlay + screencap）；
+- `15-search-page-reverified.png`：回滚后实时抓屏（1280×720 UI 合成层，全屏频谱/瀑布/
+  Raceband 信号条），证明模拟接收+全屏显示链路仍正常；
+- 结论：进模拟请用长按 BACK；原厂列表内选 ANALOG 需要更底层的类型表+标题方案，
+  未完成前不再加载会让 UI 卡死的模块。
