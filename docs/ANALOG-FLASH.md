@@ -250,6 +250,18 @@ tools/analog/g3_analog_flash.py --source digital
   `set-nr 0` 关闭）。默认 `nr=1 alpha=0.60 lo=8 hi=70`。
 - 状态文件新增 `nr=`、`ant=` 字段，App/脚本可读。
 
+### 2.5.1 一键搜台：先验证再锁定（抗 WiFi/O4 干扰）
+
+`source analog` / `rescan` 扫完 47 个频道后，不再直接锁"信号最强"的频道，而是：
+
+1. 按扫描 RMS 排序取前 6 个候选；
+2. 依次调谐到候选频道，真实跑 ~4 个 capture 块的 FM-CVBS 解调；
+3. **第一个能出 H-sync（≥40 行同步）的频道才锁定**（日志 `VERIFIED analog channel <band><ch> <mhz>MHz hsync=…`）；
+4. 如果没有任何候选能解出模拟视频（比如没 VTX），回退到"扫描最强"并记日志
+   `no CVBS-locked candidate found; keeping scan best`。
+
+这样即使环境里有更强的 Wi-Fi/O4 信号，也不会把模拟接收锁到没有视频的干扰频道上。
+
 ### 2.7 锁定 / 重搜 / 频谱页命令（daemon v0.4）
 
 ```sh

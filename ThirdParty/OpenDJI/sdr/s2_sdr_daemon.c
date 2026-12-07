@@ -1055,6 +1055,82 @@ static s32 process_iq_frame(const u8 *raw, u32 nbytes, u32 ant_sel, int single_a
 }
 
 /* ---- Live hardware 5.8 GHz channel scan (common=A,B,E,F,R,H | all=all 11 bands) ---- */
+/* Tune to mhz and try to decode CVBS for ~4 capture blocks.
+ * Returns 1 if the demodulator saw enough H-sync / a full video lock. This is
+ * how "one-key search" avoids locking onto Wi-Fi / O4 interference: a strong
+ * but non-analog signal never produces line sync. */
+static int probe_cvbs(int fd, u32 mhz, u32 *out_hsync_total)
+{
+    struct odji_rsp rsp;
+    u32 nf = mhz_to_nf(mhz);
+    if (!nf) return 0;
+    u32 rb = 0, tres[2] = {0};
+    s2_cmd(fd, CMD_SET_BW, 4u, 0, 0, 0, &rsp, &rb, 4u, 3000);
+    s2_cmd(fd, CMD_TUNE_5G, nf, 0, 0, 0, &rsp, tres, sizeof(tres), 3000);
+    u32 amask = (g_ant_chain == 3u) ? 0x08u : 0x04u;
+    int total = 0, ok = 0;
+    for (int k = 0; k < 4; k++) {
+        if (s2_cmd(fd, CMD_IQ_CAPTURE, 0x00103100u, ANALOG_IQ_BYTES, amask, 0xffffu,
+                   &rsp, g_iq_buf, sizeof(g_iq_buf), 3000) != 0)
+            continue;
+        unroll_iq_buf(rsp.len, rsp.status);
+        u32 hs = 0; int cv = 0;
+        process_iq_frame(g_iq_buf, rsp.len, 0u, 1, &hs, &cv);
+        total += (int)hs;
+        if (cv) ok++;
+        if (total > 260) break;
+    }
+    if (out_hsync_total) *out_hsync_total = (u32)total;
+    return ok;
+}
+
+/* From the last scan, verify the strongest candidates by actually decoding
+ * CVBS on each; the first one that produces line sync wins. Falls back to the
+ * scan's strongest channel when nothing decodes (e.g. no VTX powered).
+ * This makes the one-key search immune to "strongest signal = Wi-Fi/O4". */
+static void pick_verified_channel(int fd, u32 *io_b, u32 *io_c, s32 *io_db)
+{
+    enum { KMAX = 6 };
+    s32 kdb[KMAX];
+    u32 kb[KMAX], kc[KMAX], n = 0;
+    for (u32 b = 0; b < 11u; b++) {
+        for (u32 c = 0; c < 8u; c++) {
+            u16 f = BAND_FREQ[b][c];
+            if (!f || !mhz_to_nf(f)) continue;
+            s32 d = g_scan_db[b][c];
+            if (n < KMAX) {
+                u32 i = n++;
+                while (i > 0 && kdb[i - 1] < d) { kdb[i] = kdb[i - 1]; kb[i] = kb[i - 1]; kc[i] = kc[i - 1]; i--; }
+                kdb[i] = d; kb[i] = b; kc[i] = c;
+            } else if (d > kdb[KMAX - 1]) {
+                u32 i = KMAX - 1;
+                while (i > 0 && kdb[i - 1] < d) { kdb[i] = kdb[i - 1]; kb[i] = kb[i - 1]; kc[i] = kc[i - 1]; i--; }
+                kdb[i] = d; kb[i] = b; kc[i] = c;
+            }
+        }
+    }
+    for (u32 i = 0; i < n; i++) {
+        if (kdb[i] <= -85) break;
+        u32 hs = 0;
+        int ok = probe_cvbs(fd, BAND_FREQ[kb[i]][kc[i]], &hs);
+        if (ok && hs >= 40u) {
+            *io_b = kb[i]; *io_c = kc[i]; *io_db = kdb[i];
+            char vmsg[96], *vp = vmsg;
+            vp = buf_str(vp, "VERIFIED analog channel ");
+            vp = buf_str(vp, BAND_NAMES[kb[i]]);
+            vp = buf_u64(vp, kc[i] + 1u);
+            vp = buf_str(vp, " ");
+            vp = buf_u64(vp, BAND_FREQ[kb[i]][kc[i]]);
+            vp = buf_str(vp, "MHz hsync=");
+            vp = buf_u64(vp, hs);
+            vp = buf_str(vp, "\n");
+            out_str(vmsg);
+            return;
+        }
+    }
+    out_str("no CVBS-locked candidate found; keeping scan best\n");
+}
+
 static u32 run_live_scan(int fd, int scan_all, u32 *out_best_b, u32 *out_best_c, s32 *out_best_db)
 {
     struct odji_rsp rsp;
@@ -1420,6 +1496,7 @@ int c_main(int argc, char **argv)
                                 u32 bb = cur_band, bc = cur_ch > 0 ? cur_ch - 1u : 0u;
                                 out_str("SOURCE analog: scanning 47 channels...\n");
                                 run_live_scan(fd, 1, &bb, &bc, &cur_dbm);
+                                pick_verified_channel(fd, &bb, &bc, &cur_dbm);
                                 cur_band = bb; cur_ch = bc + 1u; cur_freq = BAND_FREQ[bb][bc];
                                 u32 nf = mhz_to_nf(cur_freq);
                                 if (nf) {
@@ -1494,6 +1571,7 @@ int c_main(int argc, char **argv)
                                 s32 bdb = cur_dbm;
                                 out_str("RESCAN + lock strongest...\n");
                                 run_live_scan(fd, 1, &bb, &bc, &bdb);
+                                pick_verified_channel(fd, &bb, &bc, &bdb);
                                 cur_band = bb; cur_ch = bc + 1u;
                                 cur_freq = BAND_FREQ[bb][bc];
                                 u32 nf = mhz_to_nf(cur_freq);
