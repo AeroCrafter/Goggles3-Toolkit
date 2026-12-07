@@ -134,6 +134,22 @@ static int ao_find_surfaces(void)
     return n;
 }
 
+/* Fallback picture when the daemon has not written a canvas yet: moving
+ * gradient + diagonal marker, so the user can tell analog mode is active. */
+static void ao_build_placeholder(uint32_t t)
+{
+    uint32_t phase = t & 0xFFu;
+    for (int y = 0; y < (int)CV_H; y++) {
+        for (int x = 0; x < (int)CV_W; x++) {
+            uint32_t r = (uint32_t)((x * 255) / (CV_W - 1));
+            uint32_t g = (uint32_t)((y * 255) / (CV_H - 1));
+            uint32_t b = 60u + phase / 3u;
+            if (((x + y + (int)phase * 4) % 80) < 3) { r = g = b = 200; }
+            g_canvas[y * CV_W + x] = 0xFF000000u | (r << 16) | (g << 8) | b;
+        }
+    }
+}
+
 static int ao_read_canvas(void)
 {
     int fd = open(AO_CANVAS, O_RDONLY);
@@ -269,7 +285,9 @@ static void *ao_thread(void *arg)
         if (ao_now_ms() - last_state > 2000) { ao_write_state(); last_state = ao_now_ms(); }
         if (!g_active) continue;
         if (g_nsurf == 0) { if (ao_find_surfaces() == 0) continue; }
-        if (ao_read_canvas() != 0) continue;
+        if (ao_read_canvas() != 0) {
+            ao_build_placeholder((uint32_t)ao_now_ms());
+        }
         g_frames++;
         for (int i = 0; i < g_nsurf; i++) {
             ao_blit3x(g_surfs[i], g_strides[i]);
