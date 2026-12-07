@@ -315,6 +315,27 @@ public final class AnalogInstaller: @unchecked Sendable {
         let mods = adbShell("tail -80 /data/local/tmp/odji/loader.log 2>/dev/null | grep -c 'mod loaded' || echo 0")
         let count = Int(mods.output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
         log("UI 模组加载记录：\(count) 条")
+        // Render-health gate: the loader writes frames=/health= from the display hook.
+        // If the injected UI never renders, roll back to the stock UI so the user is
+        // not left with a dark screen (the exact failure mode observed once in testing).
+        var healthy = false
+        for _ in 0..<10 {
+            Thread.sleep(forTimeInterval: 1.0)
+            let frames = adbShell("cat /data/local/tmp/odji/frames 2>/dev/null").output
+            if let range = frames.range(of: "frames=") {
+                let value = frames[range.upperBound...].prefix(while: { $0.isNumber })
+                if let n = Int(value), n > 0 { healthy = true; break }
+            }
+        }
+        if !healthy {
+            log("⚠️ 注入的 UI 未在 10 秒内出帧，自动回滚原厂状态…")
+            adbShell("/data/local/tmp/s2_usb3_ctl restore 2>/dev/null; "
+                     + "pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.5")
+            _ = restoreStockUI()
+            log("已回滚原厂 UI。请重试安装，或给眼镜断电重启。")
+            return false
+        }
+        log("UI 渲染健康检查通过。")
 
         log("[5/5] 完成")
         let status = self.status()
@@ -322,6 +343,17 @@ public final class AnalogInstaller: @unchecked Sendable {
         log("眼镜端：长按 BACK > 1.2 秒打开 ODJI 模拟菜单，选择 ANALOG 与 VTX 频道。")
         log("恢复原厂：点击「恢复原厂界面」或直接给眼镜断电重启。")
         return true
+    }
+
+    /// Bring the init-managed stock UI back (upstream-proven property trigger).
+    private func restoreStockUI() -> Bool {
+        _ = adbShell("setprop dji.glasses_service 1; sleep 3")
+        var r = adbShell("pidof dji_glasses")
+        if r.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            _ = adbShell("setprop ctl.start dji_glasses; sleep 2")
+            r = adbShell("pidof dji_glasses")
+        }
+        return !r.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Stop our daemon and return the goggles to the stock UI.
@@ -344,15 +376,7 @@ public final class AnalogInstaller: @unchecked Sendable {
                      + "echo 1 > /sys/class/gpio/gpio0/value 2>/dev/null; sleep 1; "
                      + "setprop dji.sdrs_agent_service 1")
         }
-        // The upstream-proven stock-UI restore trigger is the init property
-        // `dji.glasses_service=1` (not ctl.start on the stopped service).
-        _ = adbShell("setprop dji.glasses_service 1; sleep 3")
-        var r = adbShell("pidof dji_glasses")
-        if r.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            _ = adbShell("setprop ctl.start dji_glasses; sleep 2")
-            r = adbShell("pidof dji_glasses")
-        }
-        guard r.status == 0, !r.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard restoreStockUI() else {
             log("恢复原厂 UI 失败：请在眼镜上重新打开 OTG 或断电重启（所有改动都会消失）。")
             return false
         }

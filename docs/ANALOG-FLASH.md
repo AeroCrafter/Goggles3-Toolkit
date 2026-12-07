@@ -184,3 +184,8 @@ Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
 - 若眼镜从 Mac 上“消失”（USB 不再枚举）：给眼镜**断电重启**，开机后进入
   **设置 → 关于 → OTG 有线连接** 确认 USB 通路开启，然后重新点 App 一键安装。
   所有 SDR 改动都在易失内存，重启即回到 100% 原厂。
+- App 安装流程现在带**渲染健康自检**：注入 UI 后 10 秒内 `frames=` 无增长会自动
+  `s2_usb3_ctl restore` + 停守护进程 + 回滚原厂 UI，避免留下黑屏。
+- 只读分区备份（`~/goggles-backup`）：本轮已把 boot0/boot1/env/cali/factory/tos/scp/normal/
+  normal_2/vendor_2 等 17 个分区做了双重校验备份；`system`/`vendor`（当前槽）因设备在备份中
+  掉线未完成，设备恢复后会重跑 `--full`。
