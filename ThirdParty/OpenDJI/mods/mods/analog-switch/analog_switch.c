@@ -161,14 +161,25 @@ static void *as_hook_at(void *ds, int index)
         as_log("At(%d): templates idx0=%p idx12=%p chosen=%p (same=%d)",
                index, p0, p12, item, p0 == p12);
         if (item && !odji_flag_enabled(AS_SAFE)) {
-            if (g_newstr) {
-                void *s = g_newstr("ANALOG");
-                if (s) {
-                    /* write the caption slot directly (the setter would call
-                     * ViewsText on a text object this item does not own) */
-                    *(void **)((char *)item + 0x8b8) = s;
-                    as_log("caption field written (%p)", s);
+            void *str = g_newstr ? g_newstr("ANALOG") : 0;
+            if (str) {
+                /* the canonical caption path: MxBindableBaseRadioGroupMenuItem_
+                 * InitializeWithData calls vtable slot +0x1b0 with an EwString,
+                 * so use the same virtual setter instead of guessing fields. */
+                void **vt = *(void ***)item;
+                void (*setcap)(void *, void *) = vt ? (void (*)(void *, void *))vt[0x1b0 / 8] : 0;
+                if (setcap) {
+                    setcap(item, str);
+                    as_log("caption set via vtable+0x1b0=%p", (void *)setcap);
+                } else {
+                    as_log("vtable caption setter missing");
                 }
+                *(void **)((char *)item + 0x8b8) = str;   /* fallback field */
+            }
+            if (g_at) {
+                void (*setidx)(void *, int) = (void (*)(void *, int))
+                    dlsym((void *)0, "MxBindableBaseRadioGroupMenuItem_OnSetMyIndex");
+                if (setidx) { setidx(item, index); as_log("myIndex set"); }
             }
             if (g_setact) {
                 g_setact(item, (void *)as_analog_action, 0);
@@ -247,7 +258,7 @@ static void as_exit(void) { if (g_done) pthread_join(g_thr, NULL); }
 
 static const odji_mod_t g_mod = {
     .name = "analog-switch",
-    .version = "0.6.0",
+    .version = "0.7.0",
     .api_version = ODJI_MOD_API_VERSION,
     .init = as_init,
     .exit = as_exit,

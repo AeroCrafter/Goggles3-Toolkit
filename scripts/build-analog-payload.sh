@@ -90,7 +90,11 @@ else
         "mods/screencap/screencap.c:mod_screencap.so:-I$MODS_SRC" \
         "mods/keylog/keylog.c:mod_keylog.so:-I$MODS_SRC" \
         "mods/pushhook/pushhook.c:mod_pushhook.so:-I$MODS_SRC" \
-        "mods/analog-overlay/analog_overlay.c:mod_analog_overlay.so:-I$MODS_SRC"; do
+        "mods/analog-overlay/analog_overlay.c:mod_analog_overlay.so:-I$MODS_SRC" \
+        "mods/findds/findds.c:mod_findds.so:-I$MODS_SRC" \
+        "mods/analog-ui/analog_ui.c:mod_analog_ui.so:-I$MODS_SRC" \
+        "mods/switchopen/switchopen.c:mod_switchopen.so:-I$MODS_SRC" \
+        "mods/mute/mute.c:mod_mute.so:-I$MODS_SRC"; do
         src="${spec%%:*}"; rest="${spec#*:}"; out="${rest%%:*}"; extra="${rest#*:}"
         "$CC" -O2 -Wall -Wextra -fPIC -fvisibility=hidden $extra -shared \
             -o "$PRE/$out" "$MODS_SRC/$src"
