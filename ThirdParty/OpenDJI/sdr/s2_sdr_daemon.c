@@ -228,6 +228,14 @@ static u32 parse_hex(const char *s)
     }
     return v;
 }
+static u32 parse_u32_dec(const char **p)
+{
+    while (**p == ' ' || **p == '\t') (*p)++;
+    u32 v = 0; int any = 0;
+    while (**p >= '0' && **p <= '9') { v = v * 10u + (u32)(**p - '0'); (*p)++; any = 1; }
+    return any ? v : 0u;
+}
+
 
 static s32 parse_dec(const char *s)
 {
@@ -752,6 +760,11 @@ static void update_scan_mask_hex(void)
 /* ---- Write atomic /data/local/tmp/odji/analog.status ---- */
 /* Extended live state for host status panels (added by Goggles3-Toolkit). */
 static int g_st_mode = 0;   /* 0=digital, 1=analog, 2=scan */
+static u32 g_ant_chain = 2; /* 2=ANT2/chain2, 3=ANT3/chain3 (video diversity) */
+static int g_nr_on = 1;
+static u32 g_nr_alpha100 = 60;   /* 0.60 */
+static u32 g_nr_lo = 8;
+static u32 g_nr_hi = 70;
 static u32 g_st_freq = 0u;
 static u32 g_st_hsync = 0u;
 static int g_st_cvbs = 0;
@@ -775,6 +788,8 @@ static void write_analog_status(int link, s32 signal_db, u32 frames, u32 uptime_
     p = buf_str(p, "freq_mhz=");  p = buf_u64(p, g_st_freq);           p = buf_str(p, "\n");
     p = buf_str(p, "hsync=");     p = buf_u64(p, g_st_hsync);          p = buf_str(p, "\n");
     p = buf_str(p, "cvbs=");      p = buf_u64(p, (u64)g_st_cvbs);      p = buf_str(p, "\n");
+    p = buf_str(p, "nr=");        p = buf_u64(p, (u64)g_nr_on);        p = buf_str(p, "\n");
+    p = buf_str(p, "ant=");       p = buf_u64(p, (u64)g_ant_chain);    p = buf_str(p, "\n");
     write_file_atomic(PATH_ANALOG_TMP, PATH_ANALOG_ST, buf, (size_t)(p - buf));
 }
 
@@ -825,7 +840,23 @@ static s32 process_iq_frame(const u8 *raw, u32 nbytes, u32 ant_sel, int single_a
     }
     u32 rms2 = isqrt32((u32)((e2 * 100ULL) / n_meas)); /* x10 */
     u32 rms3 = isqrt32((u32)((e3 * 100ULL) / n_meas));
-    u32 use_a3 = single_ant ? 0u : ((ant_sel == 2u) || (ant_sel == 0u && rms3 > rms2));
+    /* Antenna diversity: for live video pick the stronger receive chain each
+     * block, with 15% hysteresis to avoid switching chatter. Only one chain is
+     * demodulated per block (selection diversity), which is what fits the
+     * current 4-channel capture layout. */
+    u32 use_a3;
+    if (ant_sel == 1u) {
+        use_a3 = 0u;                               /* force chain 2 */
+    } else if (ant_sel == 2u) {
+        use_a3 = 1u;                               /* force chain 3 */
+    } else {
+        if (g_ant_chain == 3u) {
+            use_a3 = (rms2 * 100u > rms3 * 115u) ? 0u : 1u;
+        } else {
+            use_a3 = (rms3 * 100u > rms2 * 115u) ? 1u : 0u;
+        }
+    }
+    g_ant_chain = use_a3 ? 3u : 2u;
     u32 off = use_a3 ? 2u : 0u;
     s32 mi = use_a3 ? mi3 : mi2, mq = use_a3 ? mq3 : mq2;
     u32 rms_x10 = use_a3 ? rms3 : rms2;
@@ -835,18 +866,20 @@ static s32 process_iq_frame(const u8 *raw, u32 nbytes, u32 ant_sel, int single_a
     if (single_ant && npairs <= 245760u && rms_x10 >= 800u) {
         if (!g_demod_inited) {
             fm_cvbs_init(&g_demod, 15360000u, 1);
+            fm_cvbs_set_nr(&g_demod, g_nr_on, (float)g_nr_alpha100 / 100.0f,
+                           (float)g_nr_lo, (float)g_nr_hi);
             g_demod_inited = 1;
         }
         s64 full_si = 0, full_sq = 0;
         for (u32 k = 0; k < npairs; k++) {
-            full_si += s[4u * k + 0u];
-            full_sq += s[4u * k + 1u];
+            full_si += s[4u * k + off];
+            full_sq += s[4u * k + off + 1u];
         }
         s32 fmi = (s32)(full_si / (s64)npairs);
         s32 fmq = (s32)(full_sq / (s64)npairs);
         for (u32 k = 0; k < npairs; k++) {
-            s32 vi = (s32)s[4u * k + 0u] - fmi;
-            s32 vq = (s32)s[4u * k + 1u] - fmq;
+            s32 vi = (s32)s[4u * k + off] - fmi;
+            s32 vq = (s32)s[4u * k + off + 1u] - fmq;
             if (vi >  32767) vi =  32767; else if (vi < -32768) vi = -32768;
             if (vq >  32767) vq =  32767; else if (vq < -32768) vq = -32768;
             g_demod_iq[2u * k + 0u] = (s16)vi;
@@ -1310,6 +1343,32 @@ int c_main(int argc, char **argv)
                                 render_canvas(1u, cur_freq, BAND_NAMES[cur_band], cur_ch,
                                               cur_dbm, cur_ant, 0u, ++frames, 0);
                             }
+                        } else if (starts_with(line, "set-nr")) {
+                            /* set-nr <0|1> [alpha_x100] [motion_lo] [motion_hi] */
+                            const char *np = line + 6;
+                            u32 on = parse_u32_dec(&np);
+                            g_nr_on = on ? 1 : 0;
+                            u32 a100 = parse_u32_dec(&np);
+                            u32 lo = parse_u32_dec(&np);
+                            u32 hi = parse_u32_dec(&np);
+                            if (a100 >= 10u && a100 <= 90u) g_nr_alpha100 = a100;
+                            if (lo >= 1u && lo <= 100u) g_nr_lo = lo;
+                            if (hi > g_nr_lo && hi <= 200u) g_nr_hi = hi;
+                            if (g_demod_inited)
+                                fm_cvbs_set_nr(&g_demod, g_nr_on,
+                                               (float)g_nr_alpha100 / 100.0f,
+                                               (float)g_nr_lo, (float)g_nr_hi);
+                            char nmsg[96], *npp = nmsg;
+                            npp = buf_str(npp, "set-nr on=");
+                            npp = buf_u64(npp, (u64)g_nr_on);
+                            npp = buf_str(npp, " alpha=");
+                            npp = buf_u64(npp, g_nr_alpha100);
+                            npp = buf_str(npp, " lo=");
+                            npp = buf_u64(npp, g_nr_lo);
+                            npp = buf_str(npp, " hi=");
+                            npp = buf_u64(npp, g_nr_hi);
+                            npp = buf_str(npp, "\n");
+                            out_str(nmsg);
                         } else if (starts_with(line, "search ")) {
                             int do_all = starts_with(line + 7, "all");
                             u32 bb = cur_band, bc = cur_ch > 0 ? cur_ch - 1u : 0u;

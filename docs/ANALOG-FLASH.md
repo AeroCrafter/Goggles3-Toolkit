@@ -238,6 +238,18 @@ tools/analog/g3_analog_flash.py --source digital
 `mode=1`；`source digital` 后状态回到 `mode=0`。这段就是"图传列表里选中 Analog / 选回 O4"
 要调用的底层动作，等原厂 UI 的列表控件定位完成（见 `docs/UI-INTEGRATION-PLAN.md`）后接上即可。
 
+### 2.6 画质：时域降噪 + 双天线选择分集（daemon v0.3）
+
+- **时域降噪**（`fm_cvbs_set_nr`）：3x3 平滑 luma 做运动检测，静态像素保留 60% 上一场，
+  运动边缘满帧更新（无拖影）；有效压制模拟图传的雪花/彩色噪点。
+  host 合成测试（AWGN，60 场）：噪声指标 47.8 → 31.0（-35%），PSNR +0.65 dB；
+  真实图传效果待 VTX 实测。
+- **天线选择分集**：每个 capture 块比较 ANT2/ANT3 的 RMS，选更强链解调，15% 迟滞防抖；
+  状态文件新增 `ant=2|3`。
+- **在线调参**：`set-nr 0|1 [alpha_x100] [lo] [hi]`（例 `set-nr 1 70 10 90` 更强，
+  `set-nr 0` 关闭）。默认 `nr=1 alpha=0.60 lo=8 hi=70`。
+- 状态文件新增 `nr=`、`ant=` 字段，App/脚本可读。
+
 ## 7. 固件 1600 兼容性备注
 
 - **可用**：SDR hook、RF 调谐/扫描/采集、`s2_sdr_daemon`、`display-hook`（找到并接管

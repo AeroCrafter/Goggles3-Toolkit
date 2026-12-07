@@ -86,6 +86,91 @@ void fm_cvbs_init(fm_cvbs_demod_t *d, uint32_t sample_rate_hz, int enable_color)
     d->level_init  =  0.0f;
     d->line_pos    =  0.0f;
     d->cur_line    =  0;
+
+    /* Temporal NR defaults: 35% previous frame on static pixels, full update
+     * on moving edges (luma delta 6..40). Overridable via fm_cvbs_set_nr. */
+    d->nr_enabled   = 1;
+    d->nr_inited    = 0;
+    d->nr_alpha     = 0.35f;
+    d->nr_motion_lo = 6.0f;
+    d->nr_motion_hi = 40.0f;
+}
+
+void fm_cvbs_set_nr(fm_cvbs_demod_t *d, int enable, float base_alpha,
+                    float motion_lo, float motion_hi)
+{
+    d->nr_enabled = enable ? 1 : 0;
+    if (base_alpha >= 0.0f && base_alpha <= 0.9f) d->nr_alpha = base_alpha;
+    if (motion_lo >= 0.0f && motion_hi > motion_lo) {
+        d->nr_motion_lo = motion_lo;
+        d->nr_motion_hi = motion_hi;
+    }
+    if (!enable) d->nr_inited = 0;
+}
+
+/* Adaptive temporal frame blending (ARGB8888). */
+static void apply_temporal_nr(fm_cvbs_demod_t *d)
+{
+    if (!d->nr_enabled) return;
+    int h = d->out_h > 0 ? d->out_h : 240;
+    if (h > CVBS_OUT_H_MAX) h = CVBS_OUT_H_MAX;
+    int n = h * CVBS_OUT_W;
+    uint32_t *cur = d->fb;
+    uint32_t *prev = d->nr_prev;
+    if (!d->nr_inited) {
+        for (int i = 0; i < n; i++) prev[i] = cur[i];
+        d->nr_inited = 1;
+        return;
+    }
+    const float base = d->nr_alpha;
+    const float lo = d->nr_motion_lo;
+    const float hi = d->nr_motion_hi > lo + 1.0f ? d->nr_motion_hi : lo + 1.0f;
+    const float inv_hi = 1.0f / (hi - lo);
+
+    for (int i = 0; i < n; i++) {
+        uint32_t c = cur[i];
+        uint32_t p = prev[i];
+        int cr = (int)((c >> 16) & 0xffu), cg = (int)((c >> 8) & 0xffu), cb = (int)(c & 0xffu);
+        int pr = (int)((p >> 16) & 0xffu), pg = (int)((p >> 8) & 0xffu), pb = (int)(p & 0xffu);
+        /* fast luma (Rec.601, integer) */
+        int cy = (cr * 77 + cg * 150 + cb * 29) >> 8;
+        int py = (pr * 77 + pg * 150 + pb * 29) >> 8;
+        /* Motion detection must not be fooled by per-pixel noise, so compare
+         * 3x3 box-averaged luma of the new and previous frames instead of the
+         * raw pixel difference (raw noise would always look like motion). */
+        int x = i % CVBS_OUT_W;
+        int y = i / CVBS_OUT_W;
+        int x0 = x > 0 ? x - 1 : 0, x1 = x < CVBS_OUT_W - 1 ? x + 1 : CVBS_OUT_W - 1;
+        int y0 = y > 0 ? y - 1 : 0, y1 = y < h - 1 ? y + 1 : h - 1;
+        int scy = 0, spy = 0, cnt = 0;
+        for (int yy = y0; yy <= y1; yy++) {
+            const uint32_t *rc = &cur[yy * CVBS_OUT_W];
+            const uint32_t *rp = &prev[yy * CVBS_OUT_W];
+            for (int xx = x0; xx <= x1; xx++) {
+                uint32_t q = rc[xx];
+                scy += ((q >> 16 & 255) * 77 + (q >> 8 & 255) * 150 + (q & 255) * 29) >> 8;
+                q = rp[xx];
+                spy += ((q >> 16 & 255) * 77 + (q >> 8 & 255) * 150 + (q & 255) * 29) >> 8;
+                cnt++;
+            }
+        }
+        int cym = scy / cnt, pym = spy / cnt;
+        int diff = cym - pym; if (diff < 0) diff = -diff;
+        /* motion weight 0 (static) .. 1 (moving) */
+        float w = ((float)diff - lo) * inv_hi;
+        if (w < 0.0f) w = 0.0f; else if (w > 1.0f) w = 1.0f;
+        /* alpha = how much of the NEW frame to use */
+        float a = 1.0f - base * (1.0f - w);
+        int rr = pr + (int)((float)(cr - pr) * a + (cr >= pr ? 0.5f : -0.5f));
+        int gg = pg + (int)((float)(cg - pg) * a + (cg >= pg ? 0.5f : -0.5f));
+        int bb = pb + (int)((float)(cb - pb) * a + (cb >= pb ? 0.5f : -0.5f));
+        if (rr < 0) rr = 0; else if (rr > 255) rr = 255;
+        if (gg < 0) gg = 0; else if (gg > 255) gg = 255;
+        if (bb < 0) bb = 0; else if (bb > 255) bb = 255;
+        uint32_t out = 0xff000000u | ((uint32_t)rr << 16) | ((uint32_t)gg << 8) | (uint32_t)bb;
+        prev[i] = out;
+        cur[i] = out;
+    }
 }
 
 /* Render one completed scanline from d->line_buf[0 .. d->line_len-1] into d->fb */
@@ -357,6 +442,7 @@ static inline int process_baseband_sample(fm_cvbs_demod_t *d, float bb)
             }
             if (d->cur_line > 100) {
                 d->frames_completed++;
+                apply_temporal_nr(d);
                 field_done = 1;
             }
             d->cur_line = 0;
@@ -387,6 +473,7 @@ static inline int process_baseband_sample(fm_cvbs_demod_t *d, float bb)
         if (d->cur_line >= (d->detected_std == CVBS_STD_PAL ? 313 : 263)) {
             d->cur_line = 0;
             d->frames_completed++;
+            apply_temporal_nr(d);
             field_done = 1;
         }
     }

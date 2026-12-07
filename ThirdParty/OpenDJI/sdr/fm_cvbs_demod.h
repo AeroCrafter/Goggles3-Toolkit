@@ -77,6 +77,16 @@ typedef struct {
     uint32_t fb[CVBS_OUT_W * CVBS_OUT_H_MAX];
     int      out_h;            /* 240 for NTSC, 288 for PAL */
 
+    /* Temporal noise reduction (adaptive frame blending; strong on static
+     * pixels, disabled on moving edges). Kills the analog FPV speckle /
+     * colour noise without ghosting. */
+    int      nr_enabled;
+    int      nr_inited;
+    float    nr_alpha;         /* max blend of previous frame on static pixels */
+    float    nr_motion_lo;     /* luma delta below which pixels are "static" */
+    float    nr_motion_hi;     /* luma delta above which pixels are "moving" */
+    uint32_t nr_prev[CVBS_OUT_W * CVBS_OUT_H_MAX];
+
     /* Telemetry / lock diagnostics */
     uint32_t hsync_count;
     uint32_t vsync_count;
@@ -96,6 +106,13 @@ int fm_cvbs_process_i16(fm_cvbs_demod_t *d, const int16_t *iq, uint32_t count);
 /* Process interleaved signed 8-bit I/Q pairs (count = number of complex samples).
  * Returns number of complete video fields finished during this call. */
 int fm_cvbs_process_i8(fm_cvbs_demod_t *d, const int8_t *iq, uint32_t count);
+
+/* Enable/configure temporal noise reduction (call after fm_cvbs_init).
+ * base_alpha: 0..1, how much of the previous frame is kept for static pixels
+ *             (0.5+ = strong smoothing; 0.35 is a good default).
+ * motion_lo/hi: luma-difference thresholds (0..255) for edge protection. */
+void fm_cvbs_set_nr(fm_cvbs_demod_t *d, int enable, float base_alpha,
+                    float motion_lo, float motion_hi);
 
 /* Convenience helper: scale active field (640 x out_h) into a target 640x360 ARGB canvas. */
 void fm_cvbs_blit_640x360(const fm_cvbs_demod_t *d, uint32_t *dst_argb, int dst_stride_px);
