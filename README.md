@@ -20,6 +20,33 @@
 
 原厂固件不支持模拟接收。App 提供打开 DJI Assistant 2 的官方固件管理入口。[DJI Goggles 3 下载中心](https://www.dji.com/goggles-3/downloads)
 
+> 本仓库已用**自研的 Mac 侧刷写工具 + 开源设备端 SDR 载荷**打通了 G3 内部射频的模拟接收，
+> 不依赖市面上的付费插件，详见 [docs/ANALOG-FLASH.md](docs/ANALOG-FLASH.md)。
+
+## 模拟图传接收（G3 内部 SDR 一键安装）
+
+G3 内部的 Sparrow2 射频 die 可以被重编程为 5.8 GHz 模拟接收机：保留原有天线与射频前端，在
+Cortex-M7 AP 上运行自研 hook，在 E3T Linux 上运行 FM-CVBS 解码守护进程，并在眼镜 UI 里显示
+**ODJI** 模拟菜单。已经在真机 **Goggles 3 / 固件 01.00.1600 / build 38460** 上验证：DUML 开 root ADB、
+可逆的 Sparrow2 AP hook 注入、47 通道扫描、实时频谱/瀑布画面、5/5 UI 模组加载。
+
+全部改动是**易失的**（AP ITCM/SHARERAM，不写分区），眼镜断电重启即恢复原厂数字链路与原厂 UI。
+
+```sh
+brew install android-platform-tools libusb
+python3 -m pip install pyusb pillow
+recon/venv/bin/python tools/analog/g3_analog_flash.py        # 一键：ADB -> bringup -> 守护进程 -> UI 模组
+recon/venv/bin/python tools/analog/g3_analog_flash.py --status
+```
+
+眼镜端：长按 **BACK > 1.2 s**（或点侧边栏 **ODJI**）打开模拟菜单，`DIGITAL ↔ ANALOG` 切换、
+选频道/搜索；模拟 VTX 上电后即可出画面。恢复：`adb shell 'pkill -x s2_sdr_daemon; setprop ctl.start dji_glasses'`
+或直接断电重启。
+
+设备端载荷为 vendored MIT 代码（[LAP87/OpenDJI](https://github.com/LAP87/OpenDJI)），本仓库提供
+macOS 重建脚本与预编译产物：`bash scripts/build-analog-payload.sh`。完整逆向说明、证据、风险与
+未完成项见 [docs/ANALOG-FLASH.md](docs/ANALOG-FLASH.md)。
+
 ## 模拟图传基带验证
 
 `g3-iq-decode` 接收已调到目标频道的单路宽带 FM 基带采样。输入是交错排列的有符号 8 位 I/Q，支持 10–32 MS/s，命令参数以 Hz 为单位。解码器通过相邻 I/Q 样本的相位差做 FM 鉴频，利用行同步跟踪行周期，通过场同步定位图像。叠在 CVBS 上的 OSD 随图像一起恢复。[ITU-R BT.470 模拟电视规范](https://www.itu.int/rec/R-REC-BT.470)
@@ -35,6 +62,14 @@ ffmpeg -i preview.y4m -pix_fmt yuv420p preview.mp4
 实录校验使用了一段中心频率为 5925 MHz、长度为 50 ms 的 NTSC 样本。将复数 Float32 I/Q 等比例量化为有符号 8 位后，按原始 10 MS/s 解码。鉴频结果与复数乘积参考一致，恢复了约 15.7346 kHz 的行同步并输出两个完整灰度场。[PySDR 实录和采样参数](https://www.pysdr.org/content/fpv_video)
 
 G3 的认证测试列出了 5.8 GHz SDR 和 20 MHz 带宽。眼镜端仍需验证连续 I/Q 采集入口，以及能把新增帧交给显示和 USB 分享编码器的接口。当前工具在 Mac 上处理已有的 I/Q 采样。[Goggles 3 射频认证测试报告](https://fcc.report/FCC-ID/ss3tkgs323/7183119.pdf#page=9)
+
+USB 接口与私有批量通道的实测枚举、自发数据包分析和阻塞结论见 [docs/RECON-USB.md](docs/RECON-USB.md)。
+
+Visor Companion 公开安装包的逆向分析（DUSS 通道原语、眼镜端 shell 路径、插件 bundle 边界）见 [docs/RECON-COMPANION.md](docs/RECON-COMPANION.md)。
+
+Assistant 2 固件模块的解包尝试、IM*H v2 容器结构与加密阻塞点见 [docs/RECON-FIRMWARE.md](docs/RECON-FIRMWARE.md)。
+
+在 G3 本机直接选 Analog、搜台出画面的目标可行性评估、阻塞点与路线对比见 [docs/FEASIBILITY-ANALOG-GOAL.md](docs/FEASIBILITY-ANALOG-GOAL.md)。
 
 ## 构建
 

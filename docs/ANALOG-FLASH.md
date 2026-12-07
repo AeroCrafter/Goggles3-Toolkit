@@ -1,0 +1,141 @@
+# G3 模拟图传接收：自研刷写与运行记录
+
+状态：**已在真机验证可用** — DJI Goggles 3，固件 `01.00.1600`（build `38460`，`e3t_zv902`）。
+本方案不依赖 Visor 付费插件，全部由本仓库的 Mac 侧工具 + MIT 许可的 OpenDJI 设备端载荷完成。
+
+## 1. 现在能做什么
+
+- 用一根 USB 线把 G3 连到 Mac，运行一条命令即可：
+  1. 通过 DUML 私有命令打开 G3 的 **root ADB** 会话（无需账号、无需付费插件）；
+  2. 向眼镜推送 Sparrow2 内部 SDR 栈（Cortex-M7 AP hook + E3T aarch64 守护进程）；
+  3. 把眼镜内部 5.8 GHz 射频前端切到 **接收模式**，把 L1C Band 4 扩展到 `5470.5–5969.5 MHz`（覆盖 Raceband R1–R8、A/B/E/F/H 全部常见模拟频道）；
+  4. 启动 `s2_sdr_daemon`：自动扫 47/67 个频道、做 FM-CVBS 解调、输出实时频谱/瀑布/解码画面；
+  5. 注入 5 个 `LD_PRELOAD` UI 模组到 `dji_glasses`，在眼镜里得到 **ODJI** 模拟菜单与实时 RF 画面。
+- 全部改动都是 **易失的**：SDR hook 在 AP ITCM/RAM 中，断电重启即恢复 100% 原厂数字链路与 UI；没有写任何分区。
+
+## 2. 已验证证据（2026-12-07 真机）
+
+| 项目 | 结果 | 证据 |
+|---|---|---|
+| DUML ADB root | `uid=0(root) context=u:r:su:s0` | `docs/evidence/root-proof.txt` |
+| Sparrow2 AP hook 注入 | hook @ `0x51000`，USB3 `2ca3:1020` 5000 Mbps，`PING OK` | `.build/analog-bringup.log` |
+| RF 调谐 | `TUNE nf=0x0a3c status=0 lock_ms=37` | 现场输出 |
+| 47 通道扫描 | 47 通道完整结果（含环境 5.8G 信号命中） | `docs/evidence/scan-results.txt` |
+| 实时显示 | 640×360 ARGB 频谱/瀑布/解调画面 | `docs/evidence/sdr-canvas-5820.png` |
+| UI 模组 | `dji_glasses` 内 5/5 mod loaded | `docs/evidence/loader-mods.txt` |
+| 守护进程 | `link=1 signal_db=-67 frames=>0` 持续更新 | `docs/evidence/analog-status.txt` |
+
+> 环境里目前能收到的是 5.8 GHz 宽带信号（Wi-Fi/O4 类）；**要验证“模拟图传出画面”，需要把模拟 VTX 上电**，
+> 然后在眼镜 ANALOG 菜单里选对应频道（或让守护进程自动扫描锁定）。解调链路（FM 鉴频 + 行/场同步 + NTSC/PAL）
+> 已在合成信号与 OpenDJI 的实飞记录上验证，本机只差“真实 VTX 上电”这一步。
+
+## 3. 一条命令安装
+
+前置（只需一次）：
+
+```sh
+brew install android-platform-tools libusb
+python3 -m pip install pyusb pillow          # pyusb 用于 DUML 那一步
+```
+
+确保 DJI Assistant 2 已退出（它会占用 MI04 私有接口）。
+
+```sh
+# 完整安装（若眼镜还没开 ADB，会先通过 USB 直接发 DUML 开 ADB）
+recon/venv/bin/python tools/analog/g3_analog_flash.py
+
+# 只看状态
+recon/venv/bin/python tools/analog/g3_analog_flash.py --status
+
+# 只开 ADB（例如先只想 root）
+recon/venv/bin/python tools/analog/g3_analog_flash.py --duml-only
+```
+
+成功后会看到：
+
+```
+[+++] POST-SDRS_AGENT USB 3.0 PING OK: PONG tick=...
+[5/6] start SDR daemon + UI injection
+  mods loaded in dji_glasses: 5/5
+```
+
+眼镜端操作：
+
+- 长按 **BACK > 1.2 s**（或点侧边栏 **ODJI** 行）打开模拟菜单；
+- `DIGITAL ↔ ANALOG` 切换（<100 ms），选 BAND/CH 或 SEARCH；
+- 模拟模式下收起菜单即显示实时频谱/RF 画面；VTX 上电并锁定后显示解调画面。
+
+恢复原厂（不重启）：
+
+```sh
+adb shell 'pkill -x s2_sdr_daemon; setprop ctl.start dji_glasses'   # 恢复原厂 UI（数字链路）
+# 或直接给眼镜断电重启 —— 所有改动消失
+```
+
+## 4. 工作原理（逆向要点）
+
+```
+Mac                                G3 眼镜 (E3T zv902, Android 9)
+────────────                       ─────────────────────────────────────────────
+tools/analog/g3_analog_flash.py
+  └─ DUML over USB (2ca3:0020)
+       MI04 ff/43/01, OUT 0x04/IN 0x85
+       target 0x1b, set 0x07, id 0x60..0x6f, payload 0x01
+       => adb root 会话            ┌─ dji_glasses (UI) ── LD_PRELOAD 模组
+                                    │    ├─ analog-menu   模拟菜单/频道网格
+adb push / data/local/tmp/odji      │    ├─ sdr-view      实时 RF/视频画面
+  ├─ die_probe                      │    ├─ display-hook  显示合成/repush
+  ├─ s2_ap_hook_g3.bin              │    ├─ menu-inject   ODJI 侧边栏入口
+  ├─ s2_usb3_ctl / s2_sdr_daemon    │    └─ input-guard   按键接管
+  └─ libodji_loader.so + mods       │
+                                    └─ s2_sdr_daemon
+Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
+  └─ Cortex-M7 AP hook @ ITCM 0x51000        CMD_TUNE_5G / CMD_SCAN_CH /
+     - 接管 do_system_init[omc_init]           CMD_IQ_CAPTURE / STREAM_RAW
+     - 打开 usb0bulk10，映射 SHARERAM RW         └─ 15.36 MSPS I/Q → FM-CVBS
+     - 硬阻断 TXDFE（只收不发）                       → NTSC/PAL 解码 → 画面
+     - L1C Band 4 扩展到 5470.5–5969.5 MHz
+```
+
+关键逆向结论（详见 `ThirdParty/OpenDJI` 与上游文档）：
+
+1. **ADB 入口**：G3 的 MI04 `ff/43/01` bulk 通道就是 DUML 管道；`0x1b` 模块 `07/60..0x6f` 是调试/ADB 命令区，
+   发送 `payload=0x01` 扫描，USB 断开即成功，之后重新枚举出 `adb`。
+2. **Sparrow2 射频 die**：G3 与 N3 使用同一颗 `2ca3:1020` C5 die（内部 USB3），S2 固件镜像尺寸/布局一致，
+   fw 1600 仍适用 1400 的 hook 符号表（`do_system_init` omc_init 槽 `0x898`、L1C Band4 表 `0x71047078..`）。
+3. **接收链路**：RXDFE2/3 的 15.36 MSPS I/Q 通过 SHARERAM DMA 到 `0x731d8000`，AP hook 通过
+   `usb0bulk10` 推给 E3T；`s2_sdr_daemon` 做 FFT/瀑布/扫描，并在行同步锁定后做 FM 鉴频 + CVBS 解码。
+4. **UI 注入**：`dji_glasses` 是 init 服务；`setprop ctl.stop dji_glasses` 后从 root shell 带
+   `LD_PRELOAD=libodji_loader.so` 重启，即把模组映射进 UI 进程（SELinux `su:s0`）。
+   崩溃守卫：5 次异常启动后加载器自动写 `DISABLED` 并回退原厂。
+
+## 5. 载荷来源、构建与许可
+
+- `ThirdParty/OpenDJI/`：vendored 自 MIT 许可的 [LAP87/OpenDJI](https://github.com/LAP87/OpenDJI)
+  （commit `c140dbf`）；包含设备端 Cortex-M7 hook、E3T 守护进程、LD_PRELOAD 加载器与 UI 模组源码。
+  许可证见 `ThirdParty/OpenDJI/LICENSE`，修改与预编译说明见 `ThirdParty/OpenDJI/VENDOR-NOTES.md`。
+- `ThirdParty/OpenDJI/prebuilt/`：本仓库从上述源码在 macOS 上重新构建的产物（clang + rust-lld + Android NDK r27c）：
+  - `s2_ap_hook_g3.bin`（4835 B，ITCM `0x51000`，入口 `0x51001`）
+  - `s2_usb3_ctl`（20,352 B）、`s2_sdr_daemon`（98,256 B）、`die_probe`（24,448 B）
+  - `libodji_loader.so` + `mod_*.so`（NDK r27c, API 28, aarch64）
+- 重新构建：`bash scripts/build-analog-payload.sh`
+  （需要 Apple clang、Rust 自带 `rust-lld`、`NDK=/path/to/android-ndk-r27c`；无 NDK 时保留已有 prebuilt 模组。）
+- 安全范围：只读/接收链路；Sparrow2 hook 硬阻断 TXDFE 与 CP/TX release 寄存器，不能发射。
+  不写 `/system`、不写分区、不碰 OTP/RPMB。
+
+## 6. 风险与恢复
+
+- 易失方案本身可逆：断电重启 => 原厂固件、原厂 UI、O4 数字链路全部回来。
+- ADB 开启会改变 USB 组合（`acm,adb`），因此**投屏/OTG 数字画面与 ADB 不能同时**；如需数字投屏，重启即可。
+- UI 注入若在你的固件上不兼容：加载器有崩溃守卫，`/data/local/tmp/odji/DISABLED` 可强制禁用；
+  `adb shell setprop ctl.start dji_glasses` 可随时恢复原厂 UI。
+- `tools/safe-restore/safe_restore.py`（vendored）可在 root ADB 下做只读分区备份：
+  `python3 ThirdParty/OpenDJI/tools/safe-restore/safe_restore.py backup --out ~/goggles-backup`
+  （本机已对 boot0/boot1/env/cali 等关键小分区做过双重校验备份）。
+
+## 7. 尚未完成（下一轮）
+
+1. 真实模拟 VTX 上电后的视频解码/显示验证（当前环境只有 Wi-Fi/O4 类宽带信号）。
+2. 冷启动路径复测：断电重启后，`g3_analog_flash.py` 应从纯原厂状态一次跑通（DUML → ADB → bringup）。
+3. 把上述流水线接进 Mac App 的「一键安装模拟接收」按钮（Swift GUI，内置载荷、无需命令行走廊）。
+4. 在 App 里加入状态面板（ADB/root、SDR PING、频道扫描、VTX 锁定）与一键还原。

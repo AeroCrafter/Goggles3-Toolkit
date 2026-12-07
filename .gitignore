@@ -2,3 +2,9 @@
 .swiftpm/
 .DS_Store
 /dist/
+recon/
+/Goggles3 Toolkit.app/
+__pycache__/
+ThirdParty/OpenDJI/sdr/s2_ap_hook_g3.bin
+ThirdParty/OpenDJI/sdr/s2_usb3_ctl
+ThirdParty/OpenDJI/sdr/s2_sdr_daemon
