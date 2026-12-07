@@ -23,12 +23,13 @@ Usage (Mac, goggles in ADB mode, root shell):
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import struct
 import subprocess
 import sys
 
-ADB = "adb"
+ADB = os.environ.get("ADB", "adb")
 
 
 def sh(cmd: str, timeout: float = 120.0) -> str:
