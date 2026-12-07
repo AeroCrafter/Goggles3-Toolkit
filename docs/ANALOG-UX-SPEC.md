@@ -70,3 +70,15 @@
 
 1. 频谱页触发键用 **短按 BACK** 可以吗？还是想用别的实体键？
 2. 自动搜台默认"锁最强"；如果有多个 VTX 同时上电，自动搜台是锁最强，还是先弹列表让你选？
+
+
+## 2026-12-07 晚间进展（第 12 轮）
+
+- 频谱页已实现并入 daemon：8 band × 8 ch、绿/黄/红占用、band 标签、当前频道标记、
+  深色 DJI 风格；`spectrum on|off|band X` 命令 + 短按 BACK 注入命令（sdr-view）。
+  截图：`docs/evidence/spectrum-page/spectrum-page.png`。
+- LOCK 语义已实现：`source analog`/手动选台 → `lock=1`，无后台自动跳频；
+  `lock`/`unlock`/`rescan` 命令，状态文件 `lock=`。
+- VTX 验收脚本 `tools/analog/vtx_acceptance.py` 已就绪（明天有 VTX 直接跑）。
+- **注意**：反复 kill/重启注入的 `dji_glasses` 可能导致眼镜整体重启（今晚发生过一次）。
+  明天测试前先断电重启一次，安装/注入只做一遍，避免飞行前反复折腾 UI。

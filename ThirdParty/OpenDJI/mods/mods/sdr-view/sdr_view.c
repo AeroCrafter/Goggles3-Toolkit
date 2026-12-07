@@ -48,6 +48,7 @@
 #define SV_ANALOG_CMD   SV_DIR "/analog.cmd"
 #define SV_DISABLE_FLAG SV_DIR "/sdr-view-off"
 #define SV_LOG_PATH     SV_DIR "/sdr-view.log"
+#define SV_STATE_PATH   SV_DIR "/sdr-view.state"
 
 typedef struct {
     uint32_t magic;
@@ -111,6 +112,10 @@ int sv_validate_canvas(const sv_canvas_hdr_t *h, size_t file_size)
 #ifndef ODJI_SDR_VIEW_TEST
 
 static volatile int g_run = 0;
+static volatile unsigned long g_blits;
+static volatile unsigned long g_repush_ok;
+static volatile unsigned long g_seq_last;
+static volatile int g_nsurf_seen;
 static pthread_t g_worker;
 static uint32_t *g_surfs[SV_MAX_SURF];
 static int g_nsurf = 0;
@@ -248,6 +253,15 @@ static void sv_poll_back_longpress(int *fds, int nfds, long *down_ms, int *trigg
     }
 }
 
+static void sv_write_state(void)
+{
+    FILE *f = fopen(SV_STATE_PATH, "w");
+    if (!f) return;
+    fprintf(f, "surfaces=%d blits=%lu repush_ok=%lu seq=%lu\n",
+            g_nsurf_seen, g_blits, g_repush_ok, g_seq_last);
+    fclose(f);
+}
+
 static void *sv_worker_main(void *arg)
 {
     (void)arg;
@@ -273,18 +287,24 @@ static void *sv_worker_main(void *arg)
         }
         if (g_nsurf == 0 && (++scan_tick % 20) == 0) {
             sv_find_surfaces();
+            if (g_nsurf > 0) { g_nsurf_seen = g_nsurf; sv_log("surfaces found=%d", g_nsurf); }
         }
         if (g_nsurf > 0 && sv_read_canvas() == 0) {
             if ((g_canvas.hdr.mode == 1u || g_canvas.hdr.mode == 2u) &&
                 g_canvas.hdr.seq != last_seq) {
                 last_seq = g_canvas.hdr.seq;
+                g_seq_last = last_seq;
                 for (int i = 0; i < g_nsurf; i++) {
                     sv_blit_2x_centered(g_surfs[i], SV_FRAME_W, SV_FRAME_H,
                                         g_canvas.pixels, (int)SV_CANVAS_W, (int)SV_CANVAS_H);
                 }
-                if (g_repush) g_repush();
+                g_blits++;
+                if (g_repush && g_repush() == 0) g_repush_ok++;
+                if ((g_blits % 200u) == 1u)
+                    sv_log("blits=%lu seq=%lu surfaces=%d", g_blits, g_seq_last, g_nsurf);
             }
         }
+        if ((++scan_tick % 5) == 0) sv_write_state();
         usleep(50000); /* 20 Hz poll */
     }
     if (evfds[0] >= 0) close(evfds[0]);

@@ -267,6 +267,20 @@ echo "spectrum band R" >> /data/local/tmp/odji/analog.cmd  # 只看 Raceband
   底部 band 标签与图例，当前调谐频道有标记；截图 `docs/evidence/spectrum-page/`。
 - 实体键：**短按 BACK** 开/关频谱页（sdr-view 已实现命令注入），长按 BACK >1.2s 仍是 ODJI 菜单。
 
+### 2.8 一键验收真实模拟 VTX（明天借到 VTX 后用）
+
+```sh
+# 扫台并锁最强，盯 60 秒；出现 cvbs=1 自动保存画面 PNG 到 docs/evidence/vtx-accept-<UTC>/
+tools/analog/vtx_acceptance.py
+# 指定频道（例：Raceband R1 = 5658 MHz）
+tools/analog/vtx_acceptance.py --band R --ch 1 --minutes 3
+# 同时量化降噪效果（锁定后自动 set-nr 0/1 各采 20 帧，比较时域噪声）
+tools/analog/vtx_acceptance.py --nr-proof
+```
+
+输出：`summary.txt/json`（状态变化、锁定记录）+ `canvas-lock.png`（真机画面）。
+退出码 0 = 出画面；1 = 窗口内未锁定（正常，说明没 VTX 信号）。
+
 ## 7. 固件 1600 兼容性备注
 
 - **可用**：SDR hook、RF 调谐/扫描/采集、`s2_sdr_daemon`、`display-hook`（找到并接管
