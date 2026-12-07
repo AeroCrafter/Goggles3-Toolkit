@@ -209,7 +209,7 @@ static void ao_poke_repaint(void)
     ao_log("poke repaint sent (BACK on event0)");
 }
 
-static void ao_back_thread(void *arg)
+static void *ao_back_thread(void *arg)
 {
     (void)arg;
     int fds[4] = { -1, -1, -1, -1 };
