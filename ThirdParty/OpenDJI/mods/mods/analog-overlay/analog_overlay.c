@@ -32,7 +32,7 @@
 #define AO_DIR      "/data/local/tmp/odji"
 #define AO_LOG      AO_DIR "/analog-overlay.log"
 #define AO_CANVAS   AO_DIR "/sdr-canvas.bin"
-#define AO_ON       AO_DIR "/analog-on2"
+#define AO_ON       AO_DIR "/analog-on"
 #define AO_SEARCH   AO_DIR "/analog-search"
 #define AO_CMD      AO_DIR "/analog.cmd"
 #define AO_STATE    AO_DIR "/analog-overlay.state"
@@ -114,12 +114,13 @@ static void ao_paint_segments(int surf)
         g_fault_addr = 0;
         int sig = sigsetjmp(g_jmp, 1);
         if (!sig) {
-            unsigned long y0 = (lo > base) ? (lo - base) / (unsigned long)stride : 0;
-            unsigned long y1 = (hi - base + (unsigned long)stride - 1) / (unsigned long)stride;
+            unsigned long sb = (unsigned long)stride * 4u;   /* byte stride */
+            unsigned long y0 = (lo > base) ? (lo - base) / sb : 0;
+            unsigned long y1 = (hi - base + sb - 1) / sb;
             if (y1 > AO_H) y1 = AO_H;
             for (unsigned long y = y0; y < y1; y++) {
-                unsigned long rlo = base + y * (unsigned long)stride;
-                unsigned long rhi = rlo + (unsigned long)stride;
+                unsigned long rlo = base + y * sb;
+                unsigned long rhi = rlo + sb;
                 if (rhi > hi) rhi = hi;
                 if (rlo < lo) rlo = lo;
                 if (rhi <= rlo) continue;
@@ -128,7 +129,7 @@ static void ao_paint_segments(int surf)
                 unsigned int sy = (unsigned int)(y / (unsigned)scale); if (sy >= CV_H) sy = CV_H - 1;
                 const uint32_t *src = &g_canvas[sy * CV_W];
                 uint32_t *dst = (uint32_t *)rlo;
-                unsigned long rowbase = base + y * (unsigned long)stride;
+                unsigned long rowbase = rlo;
                 unsigned int x0 = (rlo > rowbase) ? (unsigned int)((rlo - rowbase) / 4u) : 0u;
                 unsigned int x1 = (unsigned int)((rhi - rowbase) / 4u);
                 for (unsigned int x = x0; x < x1 && x < (unsigned int)src_w; x++) {
@@ -230,7 +231,7 @@ static int ao_find_surfaces(void)
             } else if (sz % 0x870000UL == 0) {
                 for (unsigned long o = 0; o < sz && n < AO_MAX_SURF; o += 0x870000UL) {
                     g_surfs[n] = (uint32_t *)(run_lo + o);
-                    g_strides[n] = 8192;
+                    g_strides[n] = 2048;
                     g_surf_base[n] = run_lo + o;
                     g_surf_len[n] = 0x870000UL;
                     g_dst_w[n] = 1920; g_dst_h[n] = 1080;
@@ -272,7 +273,7 @@ static int ao_find_surfaces(void)
         } else if (sz % 0x870000UL == 0) {
             for (unsigned long o = 0; o < sz && n < AO_MAX_SURF; o += 0x870000UL) {
                 g_surfs[n] = (uint32_t *)(run_lo + o);
-                g_strides[n] = 8192;
+                g_strides[n] = 2048;
                 g_surf_base[n] = run_lo + o;
                 g_surf_len[n] = 0x870000UL;
                 g_dst_w[n] = 1920; g_dst_h[n] = 1080;
@@ -416,7 +417,7 @@ static void ao_enter_analog(void)
     unlink(AO_DIR "/analog-user-off");
     fd = open(AO_CMD, O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (fd >= 0) { write(fd, "source analog\nlock\n", 20); close(fd); }
-    ao_log("ENTER long -> analog mode ON");
+    ao_log("long BACK -> analog mode ON");
 }
 
 static void ao_exit_analog(void)
@@ -464,7 +465,7 @@ static void *ao_back_thread(void *arg)
     (void)arg;
     int fds[4] = { -1, -1, -1, -1 };
     const char *paths[4] = { "/dev/input/event0", "/dev/input/event3", "/dev/input/event2", "/dev/input/event1" };
-    long enter_down = 0, back_down = 0;
+    long enter_down = 0, back_down = 0, tmp_left_down = 0;
     int used = 0;
     ao_log("back thread start");
     for (;;) {
@@ -483,10 +484,7 @@ static void *ao_back_thread(void *arg)
                     else {
                         long held = enter_down ? ao_now_ms() - enter_down : 0;
                         enter_down = 0;
-                        if (held >= 1200) {
-                            if (active) { ao_exit_analog(); }
-                            else { ao_enter_analog(); }
-                        } else if (held >= 30 && active) {
+                        if (held >= 30 && active) {
                             if (ao_has(AO_SEARCH)) { unlink(AO_SEARCH); ao_log("search page OFF (snow)"); }
                             else {
                                 int fd = open(AO_SEARCH, O_WRONLY | O_CREAT | O_TRUNC, 0666);
@@ -495,11 +493,23 @@ static void *ao_back_thread(void *arg)
                             }
                         }
                     }
+                } else if (ev.code == 105u) {              /* LEFT: long = enter/exit analog */
+                    if (ev.value == 1) { tmp_left_down = ao_now_ms(); }
+                    else {
+                        long held = tmp_left_down ? ao_now_ms() - tmp_left_down : 0;
+                        tmp_left_down = 0;
+                        if (held >= 1200) {
+                            if (active) ao_exit_analog();
+                            else ao_enter_analog();
+                        }
+                    }
                 } else if (ev.code == 158u || ev.code == 1u) {   /* BACK */
                     if (ev.value == 1) { back_down = ao_now_ms(); }
                     else {
+                        long held = back_down ? ao_now_ms() - back_down : 0;
                         back_down = 0;
-                        if (active) ao_exit_analog();
+                        if (active) { if (held >= 20) ao_exit_analog(); }
+                        else if (held >= 1200) ao_enter_analog();
                     }
                 } else if (active && ev.value == 1 && (ev.code == 103u || ev.code == 108u)) {
                     ao_step_channel(ev.code == 108u ? +1 : -1);
@@ -560,7 +570,7 @@ static int ao_init(void)
 static void ao_exit(void) { pthread_join(g_thr, NULL); }
 
 static const odji_mod_t g_mod = {
-    .name = "analog-overlay", .version = "0.5.0", .api_version = ODJI_MOD_API_VERSION,
+    .name = "analog-overlay", .version = "0.8.0", .api_version = ODJI_MOD_API_VERSION,
     .init = ao_init, .exit = ao_exit, .register_menu = NULL,
 };
 ODJI_MOD_API_EXPORT const odji_mod_t *odji_mod_entry(void) { return &g_mod; }

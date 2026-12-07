@@ -52,3 +52,9 @@
   同时绘制 UI 层和背景层；扫描/仪器一致（frames-r0..4 = 3×720p + 2×1080p）；
 - UI 层的方向/stride 仍需标定（当前 720 层画进去的内容旋转/错位，正在用测试图确定是
   1280×720 还是 720×1280）。
+
+## 追加（02:04）：干净重装后全屏搜索页验证
+- 设备 rebase 回原厂后重新一键部署（permissive + bringup + daemon + 注入），
+  `14-search-page-fullscreen-clean-install.png` 是从 1280×720 **UI 合成层**抓到的
+  实时画面：全屏频谱/瀑布/Raceband 信号条（无 VTX 时的"搜台界面"），键位：
+  长按 BACK 进出模拟、ENTER 切换搜索页/雪花、UP/DOWN 换台、短按 BACK 退出回 DJI。
