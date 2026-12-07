@@ -267,6 +267,15 @@ struct AnalogPanel: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .font(.callout)
+                Divider()
+                Label("FCC / HAM（microSD）", systemImage: "sdcard")
+                    .font(.headline)
+                Button("FCC 写入向导（SD 卡插 Mac）") { model.openFCCWizard() }
+                    .buttonStyle(.borderedProminent)
+                Text("向导会一步步提示：断电取卡 → 插 Mac → 写 0 字节 ham_cfg_support → 推出 → 插回眼镜开机。写入后每次重启都会重新读取，FCC 保持开启。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 if model.status.adbPresent {
                     Text("提示：ADB 模式下 OTG 数字投屏不可用；给眼镜断电重启即可恢复原厂状态（SDR 也会复位）。")
                         .font(.caption2)
@@ -352,11 +361,6 @@ struct AnalogPanel: View {
                     }
                     .controlSize(.small)
                     .disabled(model.deviceToolsBusy)
-                    HStack(spacing: 8) {
-                        Button("FCC 写入向导（SD 卡插 Mac）") { model.openFCCWizard() }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .controlSize(.small)
                     if let message = model.fccVolumeMessage {
                         Text(message).font(.caption2).foregroundStyle(.secondary)
                     }
