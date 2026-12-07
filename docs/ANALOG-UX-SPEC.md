@@ -98,3 +98,21 @@
   只能作为后续（反向 DJI 手机投屏协议）备选。
 - 智能切换：App 侧可检测当前 USB 接口集合，自动选择"投屏可用/仅调试"模式；若组合共存
   验证失败，则退化为"一键重启到对应模式"的引导。
+
+
+## 投屏（LiveView）链路实测（2026-12-07 23:13）
+
+手动跑 App 内置接收器确认了 USB 投屏链路：
+
+```
+RNDIS INITIALIZE confirmed: standard response of 52 bytes.
+RNDIS active; resolving the remote Ethernet address via ARP.
+ARP confirmed: goggles responded from 192.168.60.2.
+LiveView subscription sent.
+USB read ended (0xe00002ed).
+LiveView: 14 UDP packet(s), 0 video, 0 bytes H.264.
+```
+
+结论：USB/RNDIS 通道 + LiveView 订阅都通了，但眼镜端没有推送 H.264 视频——
+需要在眼镜里打开 **图传分享 / Share Liveview（USB 实时画面分享）**，并保持眼镜上有实时画面。
+诊断脚本：`tools/liveview-diag.sh`；证据：`docs/evidence/liveview/`。
