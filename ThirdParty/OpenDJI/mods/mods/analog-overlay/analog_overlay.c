@@ -185,6 +185,41 @@ static void ao_write_state(void)
     write(fd, b, (size_t)l); close(fd);
 }
 
+static void *ao_back_thread(void *arg)
+{
+    (void)arg;
+    int fds[4] = { -1, -1, -1, -1 };
+    const char *paths[4] = { "/dev/input/event0", "/dev/input/event3", "/dev/input/event2", "/dev/input/event1" };
+    long down_ms = 0;
+    int triggered = 0;
+    ao_log("back thread start");
+    for (;;) {
+        usleep(50000);
+        for (int i = 0; i < 4; i++) {
+            if (fds[i] < 0) {
+                fds[i] = open(paths[i], O_RDONLY | O_NONBLOCK);
+                if (fds[i] < 0) continue;
+            }
+            struct { long sec, usec; unsigned short type, code; int value; } ev;
+            while (read(fds[i], &ev, sizeof ev) == (ssize_t)sizeof ev) {
+                if (ev.type != 1u) continue;
+                if (ev.code == 158u || ev.code == 1u) {
+                    if (ev.value == 1) { down_ms = ao_now_ms(); triggered = 0; }
+                    else if (ev.value == 0) {
+                        if (down_ms && ao_now_ms() - down_ms >= 1200 && !triggered && ao_file_exists(AO_ON)) {
+                            triggered = 1;
+                            unlink(AO_ON);
+                            ao_log("long BACK -> analog mode off");
+                        }
+                        down_ms = 0;
+                    }
+                }
+            }
+        }
+    }
+    return NULL;
+}
+
 static void *ao_thread(void *arg)
 {
     (void)arg;
@@ -217,6 +252,8 @@ static int ao_init(void)
 {
     if (!ao_is_ui()) return 0;
     ao_log("init");
+    static pthread_t back_thr;
+    pthread_create(&back_thr, NULL, ao_back_thread, NULL);
     if (pthread_create(&g_thr, NULL, ao_thread, NULL) != 0) return -1;
     return 0;
 }

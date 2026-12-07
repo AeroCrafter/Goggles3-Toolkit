@@ -127,8 +127,12 @@ static void as_analog_action(void *user)
 {
     (void)user;
     int fd = open(AS_CMD, O_WRONLY | O_CREAT | O_APPEND, 0666);
-    if (fd >= 0) { write(fd, "source analog\n", 14); close(fd); }
-    as_log("ANALOG row activated -> queued 'source analog'");
+    if (fd >= 0) { write(fd, "source analog\nlock\n", 20); close(fd); }
+    /* show the live analog picture: the overlay mod paints the daemon canvas
+     * over the scanout buffers while this flag exists */
+    fd = open(AS_DIR "/analog-on", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd >= 0) close(fd);
+    as_log("ANALOG row activated -> queued source analog + lock, analog-on opened");
 }
 
 /* ---------- Size() hook: returns live count + 1 ---------- */
