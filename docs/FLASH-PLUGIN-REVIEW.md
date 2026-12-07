@@ -1,5 +1,9 @@
 # Review: `tools/flash/install_plugin.sh` (before running disable-verity)
 
+> **Applied**: the installer now writes `/system/odji/odji_ui.sh`, changes the
+> service exec line to the wrapper, and keeps `mod_display_hook.so` out of the
+> loader mods directory.  The S2 AP hook limitation remains.
+
 Status: the installer has been fixed in this commit (wrapper + one-line service
 patch + display-hook excluded from the loader mods).  It still requires the
 user's explicit confirmation before `--disable-verity`.
