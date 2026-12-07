@@ -32,7 +32,9 @@
 #define AO_DIR      "/data/local/tmp/odji"
 #define AO_LOG      AO_DIR "/analog-overlay.log"
 #define AO_CANVAS   AO_DIR "/sdr-canvas.bin"
-#define AO_ON       AO_DIR "/analog-on"
+#define AO_ON       AO_DIR "/analog-on2"
+#define AO_SEARCH   AO_DIR "/analog-search"
+#define AO_CMD      AO_DIR "/analog.cmd"
 #define AO_STATE    AO_DIR "/analog-overlay.state"
 
 #define AO_W 1920
@@ -87,6 +89,8 @@ static volatile uint32_t g_canvas_seq;
 
 static uint32_t *g_surfs[AO_MAX_SURF];
 static int g_strides[AO_MAX_SURF];
+static int g_dst_w[AO_MAX_SURF];
+static int g_dst_h[AO_MAX_SURF];
 static unsigned long g_surf_base[AO_MAX_SURF], g_surf_len[AO_MAX_SURF];
 static int g_nsurf;
 
@@ -119,14 +123,19 @@ static void ao_paint_segments(int surf)
                 if (rhi > hi) rhi = hi;
                 if (rlo < lo) rlo = lo;
                 if (rhi <= rlo) continue;
-                unsigned int sy = (unsigned int)(y / 3); if (sy >= CV_H) sy = CV_H - 1;
+                int scale = (g_dst_h[surf] >= 1080) ? 3 : 2;
+                int src_w = g_dst_w[surf] >= 1920 ? 1920 : 1280;
+                unsigned int sy = (unsigned int)(y / (unsigned)scale); if (sy >= CV_H) sy = CV_H - 1;
                 const uint32_t *src = &g_canvas[sy * CV_W];
                 uint32_t *dst = (uint32_t *)rlo;
                 unsigned long rowbase = base + y * (unsigned long)stride;
                 unsigned int x0 = (rlo > rowbase) ? (unsigned int)((rlo - rowbase) / 4u) : 0u;
                 unsigned int x1 = (unsigned int)((rhi - rowbase) / 4u);
-                for (unsigned int x = x0; x < x1 && x < AO_W; x++)
-                    dst[x] = src[x / 3];
+                for (unsigned int x = x0; x < x1 && x < (unsigned int)src_w; x++) {
+                    unsigned int sxx = x / (unsigned)scale;
+                    if (sxx >= CV_W) sxx = CV_W - 1;
+                    dst[x] = src[sxx];
+                }
             }
             g_guard = 0;
             g_paints++;
@@ -179,10 +188,7 @@ static int ao_find_surfaces(void)
     if (!f) return 0;
     char line[512];
     unsigned long run_lo = 0, run_hi = 0;
-    int run_ok = 0, n = 0;
-    int dl = 0;
-    struct ao_seg run_segs[AO_MAX_SEG];
-    int run_nseg = 0;
+    int run_ok = 0, n = 0, dl = 0;
     while (fgets(line, sizeof line, f)) {
         if (!strstr(line, "dmabuf") && !strstr(line, "ion") && !strstr(line, "gralloc")) continue;
         dl++;
@@ -190,64 +196,97 @@ static int ao_find_surfaces(void)
         char perms[8] = {0};
         if (sscanf(line, "%lx-%lx %7s", &lo, &hi, perms) != 3) continue;
         if (perms[0] != 'r' || perms[1] != 'w') continue;
-        if (run_ok && lo == run_hi) {
-            run_hi = hi;
-            if (run_nseg < AO_MAX_SEG) { run_segs[run_nseg].lo = lo; run_segs[run_nseg].hi = hi; run_nseg++; }
-            continue;
-        }
+        if (run_ok && lo == run_hi) { run_hi = hi; continue; }
         if (run_ok) {
             unsigned long sz = run_hi - run_lo;
-            if (n < AO_MAX_SURF && sz >= AO_FRAME_LINEAR) {
-                g_surfs[n] = (uint32_t *)run_lo;
-                g_strides[n] = (sz >= AO_FRAME_STRIDE) ? 8192 : 7680;
-                g_surf_base[n] = run_lo;
-                g_surf_len[n] = sz;
-                int c = run_nseg < AO_MAX_SEG ? run_nseg : AO_MAX_SEG;
-                for (int j = 0; j < c; j++) {
-                    if (run_segs[j].lo < run_lo) run_segs[j].lo = run_lo;
-                    if (run_segs[j].hi > run_hi) run_segs[j].hi = run_hi;
-                    g_segs[n][j] = run_segs[j];
-                    g_bad_seg[n][j] = 0;
+            /* contiguous dmabuf VMAs are often SEVERAL independent buffers:
+             * split the run by exact frame sizes instead of treating it as one
+             * frame (a 0xA8C000 run is 3 x 1280x720 UI buffers, not a 1920x1080
+             * frame). */
+            if (sz % 0x384000UL == 0) {
+                for (unsigned long o = 0; o < sz && n < AO_MAX_SURF; o += 0x384000UL) {
+                    g_surfs[n] = (uint32_t *)(run_lo + o);
+                    g_strides[n] = 1280;
+                    g_surf_base[n] = run_lo + o;
+                    g_surf_len[n] = 0x384000UL;
+                    g_dst_w[n] = 1280; g_dst_h[n] = 720;
+                    g_segs[n][0].lo = run_lo + o; g_segs[n][0].hi = run_lo + o + 0x384000UL;
+                    g_segcount[n] = 1; g_bad_seg[n][0] = 0;
+                    ao_log("surface #%d (720p) base=%p", n, (void *)(run_lo + o));
+                    n++;
                 }
-                if (c == 0) { g_segs[n][0].lo = run_lo; g_segs[n][0].hi = run_hi; g_bad_seg[n][0] = 0; c = 1; }
-                g_segcount[n] = c;
-                ao_log("surface #%d base=%p size=0x%lx stride=%d segs=%d", n, (void *)run_lo, sz, g_strides[n], c);
-                n++;
+            } else if (sz % 0x7e9000UL == 0) {
+                for (unsigned long o = 0; o < sz && n < AO_MAX_SURF; o += 0x7e9000UL) {
+                    g_surfs[n] = (uint32_t *)(run_lo + o);
+                    g_strides[n] = 1920;
+                    g_surf_base[n] = run_lo + o;
+                    g_surf_len[n] = 0x7e9000UL;
+                    g_dst_w[n] = 1920; g_dst_h[n] = 1080;
+                    g_segs[n][0].lo = run_lo + o; g_segs[n][0].hi = run_lo + o + 0x7e9000UL;
+                    g_segcount[n] = 1; g_bad_seg[n][0] = 0;
+                    ao_log("surface #%d (1080p) base=%p", n, (void *)(run_lo + o));
+                    n++;
+                }
+            } else if (sz % 0x870000UL == 0) {
+                for (unsigned long o = 0; o < sz && n < AO_MAX_SURF; o += 0x870000UL) {
+                    g_surfs[n] = (uint32_t *)(run_lo + o);
+                    g_strides[n] = 8192;
+                    g_surf_base[n] = run_lo + o;
+                    g_surf_len[n] = 0x870000UL;
+                    g_dst_w[n] = 1920; g_dst_h[n] = 1080;
+                    g_segs[n][0].lo = run_lo + o; g_segs[n][0].hi = run_lo + o + 0x870000UL;
+                    g_segcount[n] = 1; g_bad_seg[n][0] = 0;
+                    ao_log("surface #%d (1080p/8192) base=%p", n, (void *)(run_lo + o));
+                    n++;
+                }
             }
         }
         run_lo = lo; run_hi = hi; run_ok = 1;
-        run_nseg = 1; run_segs[0].lo = lo; run_segs[0].hi = hi;
     }
     if (run_ok) {
         unsigned long sz = run_hi - run_lo;
-        if (n < AO_MAX_SURF && sz >= AO_FRAME_LINEAR) {
-            g_surfs[n] = (uint32_t *)run_lo;
-            g_strides[n] = (sz >= AO_FRAME_STRIDE) ? 8192 : 7680;
-            n++;
+        if (sz % 0x384000UL == 0) {
+            for (unsigned long o = 0; o < sz && n < AO_MAX_SURF; o += 0x384000UL) {
+                g_surfs[n] = (uint32_t *)(run_lo + o);
+                g_strides[n] = 1280;
+                g_surf_base[n] = run_lo + o;
+                g_surf_len[n] = 0x384000UL;
+                g_dst_w[n] = 1280; g_dst_h[n] = 720;
+                g_segs[n][0].lo = run_lo + o; g_segs[n][0].hi = run_lo + o + 0x384000UL;
+                g_segcount[n] = 1; g_bad_seg[n][0] = 0;
+                ao_log("surface #%d (720p) base=%p", n, (void *)(run_lo + o));
+                n++;
+            }
+        } else if (sz % 0x7e9000UL == 0) {
+            for (unsigned long o = 0; o < sz && n < AO_MAX_SURF; o += 0x7e9000UL) {
+                g_surfs[n] = (uint32_t *)(run_lo + o);
+                g_strides[n] = 1920;
+                g_surf_base[n] = run_lo + o;
+                g_surf_len[n] = 0x7e9000UL;
+                g_dst_w[n] = 1920; g_dst_h[n] = 1080;
+                g_segs[n][0].lo = run_lo + o; g_segs[n][0].hi = run_lo + o + 0x7e9000UL;
+                g_segcount[n] = 1; g_bad_seg[n][0] = 0;
+                ao_log("surface #%d (1080p) base=%p", n, (void *)(run_lo + o));
+                n++;
+            }
+        } else if (sz % 0x870000UL == 0) {
+            for (unsigned long o = 0; o < sz && n < AO_MAX_SURF; o += 0x870000UL) {
+                g_surfs[n] = (uint32_t *)(run_lo + o);
+                g_strides[n] = 8192;
+                g_surf_base[n] = run_lo + o;
+                g_surf_len[n] = 0x870000UL;
+                g_dst_w[n] = 1920; g_dst_h[n] = 1080;
+                g_segs[n][0].lo = run_lo + o; g_segs[n][0].hi = run_lo + o + 0x870000UL;
+                g_segcount[n] = 1; g_bad_seg[n][0] = 0;
+                ao_log("surface #%d (1080p/8192) base=%p", n, (void *)(run_lo + o));
+                n++;
+            }
         }
     }
     fclose(f);
     g_nsurf = n;
-    if (dl || n)
-        ao_log("find_surfaces: dmabuf_lines=%d surfaces=%d%s", dl, n,
-               n ? "" : " (will retry)");
+    ao_log("find_surfaces: dmabuf_lines=%d surfaces=%d", dl, n);
     return n;
-}
-
-/* Fallback picture when the daemon has not written a canvas yet: moving
- * gradient + diagonal marker, so the user can tell analog mode is active. */
-static void ao_build_placeholder(uint32_t t)
-{
-    uint32_t phase = t & 0xFFu;
-    for (int y = 0; y < (int)CV_H; y++) {
-        for (int x = 0; x < (int)CV_W; x++) {
-            uint32_t r = (uint32_t)((x * 255) / (CV_W - 1));
-            uint32_t g = (uint32_t)((y * 255) / (CV_H - 1));
-            uint32_t b = 60u + phase / 3u;
-            if (((x + y + (int)phase * 4) % 80) < 3) { r = g = b = 200; }
-            g_canvas[y * CV_W + x] = 0xFF000000u | (r << 16) | (g << 8) | b;
-        }
-    }
 }
 
 static int ao_read_canvas(void)
@@ -366,16 +405,70 @@ static void ao_build_snow(uint32_t frame)
     (void)frame;
 }
 
+static int ao_has(const char *p) { struct stat st; return stat(p, &st) == 0; }
+
+static void ao_enter_analog(void)
+{
+    int fd = open(AO_ON, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd >= 0) close(fd);
+    fd = open(AO_SEARCH, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd >= 0) close(fd);
+    unlink(AO_DIR "/analog-user-off");
+    fd = open(AO_CMD, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0) { write(fd, "source analog\nlock\n", 20); close(fd); }
+    ao_log("ENTER long -> analog mode ON");
+}
+
+static void ao_exit_analog(void)
+{
+    unlink(AO_ON);
+    unlink(AO_SEARCH);
+    int fd = open(AO_CMD, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0) { write(fd, "source digital\n", 16); close(fd); }
+    ao_log("BACK -> analog mode OFF (digital restored)");
+}
+
+static int ao_read_freq(void)
+{
+    char b[512];
+    int fd = open(AO_DIR "/analog.status", O_RDONLY);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, b, sizeof b - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    b[n] = 0;
+    char *p = strstr(b, "freq_mhz=");
+    return p ? atoi(p + 9) : 0;
+}
+
+static void ao_step_channel(int dir)
+{
+    static const int race[8] = {5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917};
+    int cur = ao_read_freq(), idx = 0, best = 1 << 30;
+    for (int i = 0; i < 8; i++) {
+        int d = cur > race[i] ? cur - race[i] : race[i] - cur;
+        if (d < best) { best = d; idx = i; }
+    }
+    idx = (idx + dir + 8) % 8;
+    char buf[96];
+    snprintf(buf, sizeof buf, "set-mode analog band R ch %d freq %d\n", idx + 1, race[idx]);
+    int fd = open(AO_CMD, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0) { write(fd, buf, strlen(buf)); close(fd); }
+    int sf = open(AO_SEARCH, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (sf >= 0) close(sf);
+    ao_log("channel step -> R%d %dMHz", idx + 1, race[idx]);
+}
+
 static void *ao_back_thread(void *arg)
 {
     (void)arg;
     int fds[4] = { -1, -1, -1, -1 };
     const char *paths[4] = { "/dev/input/event0", "/dev/input/event3", "/dev/input/event2", "/dev/input/event1" };
-    long down_ms = 0;
-    int triggered = 0;
+    long enter_down = 0, back_down = 0;
+    int used = 0;
     ao_log("back thread start");
     for (;;) {
-        usleep(50000);
+        usleep(40000);
         for (int i = 0; i < 4; i++) {
             if (fds[i] < 0) {
                 fds[i] = open(paths[i], O_RDONLY | O_NONBLOCK);
@@ -384,26 +477,32 @@ static void *ao_back_thread(void *arg)
             struct { long sec, usec; unsigned short type, code; int value; } ev;
             while (read(fds[i], &ev, sizeof ev) == (ssize_t)sizeof ev) {
                 if (ev.type != 1u) continue;
-                if (ev.code == 158u || ev.code == 1u) {
-                    if (ev.value == 1) { down_ms = ao_now_ms(); triggered = 0; }
-                    else if (ev.value == 0) {
-                        if (down_ms && ao_now_ms() - down_ms >= 50 && !triggered) {
-                            triggered = 1;
-                            if (ao_file_exists(AO_ON)) {
-                                unlink(AO_ON);
-                                ao_log("BACK -> analog mode off");
-                                ao_poke_repaint();
-                                ao_queue_digital();
-                            } else if (ao_now_ms() - down_ms >= 1200) {
-                                int fd = open(AO_ON, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+                int active = ao_has(AO_ON);
+                if (ev.code == 28u) {                    /* ENTER */
+                    if (ev.value == 1) { enter_down = ao_now_ms(); used = 0; }
+                    else {
+                        long held = enter_down ? ao_now_ms() - enter_down : 0;
+                        enter_down = 0;
+                        if (held >= 1200) {
+                            if (active) { ao_exit_analog(); }
+                            else { ao_enter_analog(); }
+                        } else if (held >= 30 && active) {
+                            if (ao_has(AO_SEARCH)) { unlink(AO_SEARCH); ao_log("search page OFF (snow)"); }
+                            else {
+                                int fd = open(AO_SEARCH, O_WRONLY | O_CREAT | O_TRUNC, 0666);
                                 if (fd >= 0) close(fd);
-                                int c = open(AO_DIR "/analog.cmd", O_WRONLY | O_CREAT | O_APPEND, 0666);
-                                if (c >= 0) { write(c, "source analog\nlock\n", 20); close(c); }
-                                ao_log("long BACK -> analog mode on");
+                                ao_log("search page ON");
                             }
                         }
-                        down_ms = 0;
                     }
+                } else if (ev.code == 158u || ev.code == 1u) {   /* BACK */
+                    if (ev.value == 1) { back_down = ao_now_ms(); }
+                    else {
+                        back_down = 0;
+                        if (active) ao_exit_analog();
+                    }
+                } else if (active && ev.value == 1 && (ev.code == 103u || ev.code == 108u)) {
+                    ao_step_channel(ev.code == 108u ? +1 : -1);
                 }
             }
         }
@@ -426,7 +525,6 @@ static void *ao_thread(void *arg)
             if (on) {
                 if (g_nsurf == 0) ao_find_surfaces();
             } else {
-                ao_poke_repaint();       /* let the stock UI repaint over our frames */
                 ao_queue_digital();
             }
         }
@@ -462,7 +560,7 @@ static int ao_init(void)
 static void ao_exit(void) { pthread_join(g_thr, NULL); }
 
 static const odji_mod_t g_mod = {
-    .name = "analog-overlay", .version = "0.2.0", .api_version = ODJI_MOD_API_VERSION,
+    .name = "analog-overlay", .version = "0.5.0", .api_version = ODJI_MOD_API_VERSION,
     .init = ao_init, .exit = ao_exit, .register_menu = NULL,
 };
 ODJI_MOD_API_EXPORT const odji_mod_t *odji_mod_entry(void) { return &g_mod; }

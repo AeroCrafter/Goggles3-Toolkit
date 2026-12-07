@@ -119,6 +119,7 @@ struct __attribute__((packed)) odji_rsp {
 #define PATH_ANALOG_ST   ODJI_DIR "/analog.status"
 #define PATH_ANALOG_TMP  ODJI_DIR "/analog.status.tmp"
 #define PATH_MENU_CMD    ODJI_DIR "/menu.cmd"
+#define PATH_ANALOG_SEARCH ODJI_DIR "/analog-search"
 #define PATH_SCAN_TXT    ODJI_DIR "/scan-results.txt"
 #define PATH_CANVAS_BIN  ODJI_DIR "/sdr-canvas.bin"
 #define PATH_CANVAS_TMP  ODJI_DIR "/sdr-canvas.bin.tmp"
@@ -793,7 +794,14 @@ static void write_analog_status(int link, s32 signal_db, u32 frames, u32 uptime_
     p = buf_str(p, "mode=");      p = buf_u64(p, (u64)g_st_mode);      p = buf_str(p, "\n");
     p = buf_str(p, "freq_mhz=");  p = buf_u64(p, g_st_freq);           p = buf_str(p, "\n");
     p = buf_str(p, "hsync=");     p = buf_u64(p, g_st_hsync);          p = buf_str(p, "\n");
-    p = buf_str(p, "cvbs=");      p = buf_u64(p, (u64)g_st_cvbs);      p = buf_str(p, "\n");
+    {
+        s64 sfd = sys_open(PATH_ANALOG_SEARCH, O_RDONLY, 0);
+        int search = (sfd >= 0);
+        if (sfd >= 0) sys_close((int)sfd);
+        int show = g_st_cvbs || (g_st_mode == 1 && search);
+        p = buf_str(p, "cvbs=");  p = buf_u64(p, (u64)show);  p = buf_str(p, "\n");
+        p = buf_str(p, "video="); p = buf_u64(p, (u64)g_st_cvbs); p = buf_str(p, "\n");
+    }
     p = buf_str(p, "nr=");        p = buf_u64(p, (u64)g_nr_on);        p = buf_str(p, "\n");
     p = buf_str(p, "ant=");       p = buf_u64(p, (u64)g_ant_chain);    p = buf_str(p, "\n");
     p = buf_str(p, "spectrum=");  p = buf_u64(p, (u64)g_spectrum_page); p = buf_str(p, "\n");

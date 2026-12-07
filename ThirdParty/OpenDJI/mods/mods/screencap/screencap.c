@@ -104,20 +104,24 @@ static int sc_capture_all(void)
     struct run runs[MAX_RUNS];
     int n = sc_runs(runs, MAX_RUNS);
     sc_log("capture-all: %d runs", n);
-    FILE *mf = fopen(SC_DIR "/screencap-all.meta", "w");
+    FILE *mf = fopen(SC_DIR "/frames-all.meta", "w");
     int idx = 0;
     for (int i = 0; i < n && idx < 8; i++) {
         unsigned long sz = runs[i].hi - runs[i].lo;
-        if (sz < FRAME_LINEAR) continue;
-        size_t fsz = (sz >= FRAME_STRIDE) ? FRAME_STRIDE : FRAME_LINEAR;
-        int stride = (sz >= FRAME_STRIDE) ? 8192 : 7680;
-        const uint8_t *p = (const uint8_t *)runs[i].lo;
-        char path[128];
-        snprintf(path, sizeof path, SC_DIR "/screencap-r%d.bin", idx);
-        if (sc_dump_one(path, p, fsz) == 0) {
-            if (mf) fprintf(mf, "r%d addr=0x%lx size=0x%zx stride=%d blank=%d\n",
-                            idx, runs[i].lo, fsz, stride, sc_blank(p, 1 << 16));
-            idx++;
+        unsigned long fsz; int stride;
+        if (sz % 0x384000UL == 0) { fsz = 0x384000UL; stride = 1280; }
+        else if (sz % 0x7e9000UL == 0) { fsz = 0x7e9000UL; stride = 1920; }
+        else if (sz % 0x870000UL == 0) { fsz = 0x870000UL; stride = 8192; }
+        else continue;
+        for (unsigned long off = 0; off + fsz <= sz && idx < 8; off += fsz) {
+            const uint8_t *p = (const uint8_t *)(runs[i].lo + off);
+            char path[128];
+            snprintf(path, sizeof path, SC_DIR "/frames-r%d.bin", idx);
+            if (sc_dump_one(path, p, fsz) == 0) {
+                if (mf) fprintf(mf, "r%d addr=0x%lx size=0x%lx stride=%d\n",
+                                idx, runs[i].lo + off, fsz, stride);
+                idx++;
+            }
         }
     }
     if (mf) fclose(mf);
