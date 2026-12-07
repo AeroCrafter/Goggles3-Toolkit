@@ -1,0 +1,229 @@
+/*
+ * mod_analog_overlay — show the SDR daemon's live analog picture on the G3 panel.
+ *
+ * The stock UI maps its scanout DMA-buffers into its own address space; this mod
+ * (running inside the UI process) finds them by coalescing the dmabuf/ion VMAs
+ * (fw1600 splits the frame into many small VMAs), then, while
+ * /data/local/tmp/odji/analog-on exists, upscales the daemon's 640x360 canvas
+ * (/data/local/tmp/odji/sdr-canvas.bin) 3x to 1920x1080 and paints every scanout
+ * buffer at 30 Hz.  The panel keeps scanning those buffers, so the analog
+ * picture appears full screen without touching the stock UI code.
+ *
+ * This is our own implementation of the "write into the scanout dmabufs"
+ * technique that natartos' overlay module uses on this SoC.
+ *
+ * Log: /data/local/tmp/odji/analog-overlay.log
+ */
+#define _GNU_SOURCE
+#include <stdint.h>
+#include <stdio.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <pthread.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+
+#include "../../api.h"
+
+#define AO_DIR      "/data/local/tmp/odji"
+#define AO_LOG      AO_DIR "/analog-overlay.log"
+#define AO_CANVAS   AO_DIR "/sdr-canvas.bin"
+#define AO_ON       AO_DIR "/analog-on"
+#define AO_STATE    AO_DIR "/analog-overlay.state"
+
+#define AO_W 1920
+#define AO_H 1080
+#define AO_FRAME_LINEAR 0x7E9000u
+#define AO_FRAME_STRIDE 0x870000u
+#define AO_MAX_SURF 8
+
+#define CV_MAGIC 0x5244534fu
+#define CV_W 640u
+#define CV_H 360u
+
+typedef struct {
+    uint32_t magic, w, h, seq, mode, freq_mhz;
+    int32_t signal_db;
+    uint32_t ant_sel, hsync_score, reserved[7];
+} cv_hdr_t;
+
+static uint32_t g_canvas[CV_W * CV_H];
+static volatile uint32_t g_canvas_seq;
+
+static uint32_t *g_surfs[AO_MAX_SURF];
+static int g_strides[AO_MAX_SURF];
+static int g_nsurf;
+static volatile int g_active;
+static volatile unsigned long g_frames, g_paints;
+
+static void ao_log(const char *fmt, ...)
+{
+    FILE *f = fopen(AO_LOG, "a");
+    if (!f) return;
+    va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap);
+    fputc('\n', f); fclose(f);
+}
+
+static int ao_is_ui(void)
+{
+    char comm[32] = {0};
+    FILE *f = fopen("/proc/self/comm", "r");
+    if (!f) return 0;
+    if (!fgets(comm, sizeof comm, f)) comm[0] = 0;
+    fclose(f);
+    return strstr(comm, "dji_glasses") != NULL;
+}
+
+static long ao_now_ms(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    return (long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+}
+
+static int ao_file_exists(const char *p)
+{
+    struct stat st;
+    return stat(p, &st) == 0;
+}
+
+/* Coalesce contiguous dmabuf/ion VMAs into runs and pick frame-sized buffers. */
+static int ao_find_surfaces(void)
+{
+    FILE *f = fopen("/proc/self/maps", "r");
+    if (!f) return 0;
+    char line[512];
+    unsigned long run_lo = 0, run_hi = 0;
+    int run_ok = 0, n = 0;
+    int dl = 0;
+    while (fgets(line, sizeof line, f)) {
+        if (!strstr(line, "dmabuf") && !strstr(line, "ion") && !strstr(line, "gralloc")) continue;
+        dl++;
+        unsigned long lo = 0, hi = 0;
+        char perms[8] = {0};
+        if (sscanf(line, "%lx-%lx %7s", &lo, &hi, perms) != 3) continue;
+        if (perms[0] != 'r' || perms[1] != 'w') continue;
+        if (run_ok && lo == run_hi) { run_hi = hi; continue; }
+        if (run_ok) {
+            unsigned long sz = run_hi - run_lo;
+            if (n < AO_MAX_SURF && sz >= AO_FRAME_LINEAR) {
+                g_surfs[n] = (uint32_t *)run_lo;
+                g_strides[n] = (sz >= AO_FRAME_STRIDE) ? 8192 : 7680;
+                n++;
+            }
+        }
+        run_lo = lo; run_hi = hi; run_ok = 1;
+    }
+    if (run_ok) {
+        unsigned long sz = run_hi - run_lo;
+        if (n < AO_MAX_SURF && sz >= AO_FRAME_LINEAR) {
+            g_surfs[n] = (uint32_t *)run_lo;
+            g_strides[n] = (sz >= AO_FRAME_STRIDE) ? 8192 : 7680;
+            n++;
+        }
+    }
+    fclose(f);
+    g_nsurf = n;
+    if (dl || n)
+        ao_log("find_surfaces: dmabuf_lines=%d surfaces=%d%s", dl, n,
+               n ? "" : " (will retry)");
+    return n;
+}
+
+static int ao_read_canvas(void)
+{
+    int fd = open(AO_CANVAS, O_RDONLY);
+    if (fd < 0) return -1;
+    cv_hdr_t h;
+    if (read(fd, &h, sizeof h) != (ssize_t)sizeof h) { close(fd); return -1; }
+    if (h.magic != CV_MAGIC || h.w != CV_W || h.h != CV_H) { close(fd); return -1; }
+    size_t need = (size_t)CV_W * CV_H * 4;
+    size_t got = 0;
+    uint8_t *dst = (uint8_t *)g_canvas;
+    while (got < need) {
+        ssize_t r = read(fd, dst + got, need - got);
+        if (r <= 0) break;
+        got += (size_t)r;
+    }
+    close(fd);
+    if (got != need) return -1;
+    g_canvas_seq = h.seq;
+    return 0;
+}
+
+/* nearest 3x: 640x360 -> 1920x1080 */
+static void ao_blit3x(uint32_t *dst, int stride)
+{
+    for (int y = 0; y < (int)CV_H; y++) {
+        const uint32_t *src = &g_canvas[y * CV_W];
+        uint32_t *d0 = dst + (size_t)(y * 3) * (size_t)stride;
+        uint32_t *d1 = d0 + stride;
+        uint32_t *d2 = d1 + stride;
+        for (int x = 0; x < (int)CV_W; x++) {
+            uint32_t c = src[x];
+            uint32_t *p = d0 + x * 3;
+            p[0] = c; p[1] = c; p[2] = c;
+            p = d1 + x * 3;
+            p[0] = c; p[1] = c; p[2] = c;
+            p = d2 + x * 3;
+            p[0] = c; p[1] = c; p[2] = c;
+        }
+    }
+}
+
+static void ao_write_state(void)
+{
+    int fd = open(AO_STATE, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd < 0) return;
+    char b[128];
+    int l = snprintf(b, sizeof b, "surfaces=%d active=%d frames=%lu paints=%lu seq=%u\n",
+                     g_nsurf, g_active, g_frames, g_paints, g_canvas_seq);
+    write(fd, b, (size_t)l); close(fd);
+}
+
+static void *ao_thread(void *arg)
+{
+    (void)arg;
+    ao_log("thread start pid=%d", (int)getpid());
+    long last_state = 0;
+    while (1) {
+        usleep(33000);
+        int on = ao_file_exists(AO_ON);
+        if (on != g_active) {
+            g_active = on;
+            ao_log(on ? "analog-on: overlay ON" : "analog-on removed: overlay OFF");
+            if (on && g_nsurf == 0) ao_find_surfaces();
+        }
+        if (ao_now_ms() - last_state > 2000) { ao_write_state(); last_state = ao_now_ms(); }
+        if (!g_active) continue;
+        if (g_nsurf == 0) { if (ao_find_surfaces() == 0) continue; }
+        if (ao_read_canvas() != 0) continue;
+        g_frames++;
+        for (int i = 0; i < g_nsurf; i++) {
+            ao_blit3x(g_surfs[i], g_strides[i]);
+            g_paints++;
+        }
+        if ((g_frames % 300) == 1) ao_log("frames=%lu paints=%lu surfaces=%d", g_frames, g_paints, g_nsurf);
+    }
+    return NULL;
+}
+
+static pthread_t g_thr;
+static int ao_init(void)
+{
+    if (!ao_is_ui()) return 0;
+    ao_log("init");
+    if (pthread_create(&g_thr, NULL, ao_thread, NULL) != 0) return -1;
+    return 0;
+}
+static void ao_exit(void) { pthread_join(g_thr, NULL); }
+
+static const odji_mod_t g_mod = {
+    .name = "analog-overlay", .version = "0.1.0", .api_version = ODJI_MOD_API_VERSION,
+    .init = ao_init, .exit = ao_exit, .register_menu = NULL,
+};
+ODJI_MOD_API_EXPORT const odji_mod_t *odji_mod_entry(void) { return &g_mod; }

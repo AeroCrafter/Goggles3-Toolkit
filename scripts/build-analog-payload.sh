@@ -86,7 +86,11 @@ else
         "mods/display-hook/display_hook.c:mod_display_hook.so:-I$MODS_SRC" \
         "mods/analog-switch/analog_switch.c:mod_analog_switch.so:-I$MODS_SRC -DODJI_LOADER" \
         "mods/selftest/selftest.c:mod_selftest.so:-I$MODS_SRC" \
-        "mods/probe/probe.c:mod_probe.so:-I$MODS_SRC"; do
+        "mods/probe/probe.c:mod_probe.so:-I$MODS_SRC" \
+        "mods/screencap/screencap.c:mod_screencap.so:-I$MODS_SRC" \
+        "mods/keylog/keylog.c:mod_keylog.so:-I$MODS_SRC" \
+        "mods/pushhook/pushhook.c:mod_pushhook.so:-I$MODS_SRC" \
+        "mods/analog-overlay/analog_overlay.c:mod_analog_overlay.so:-I$MODS_SRC"; do
         src="${spec%%:*}"; rest="${spec#*:}"; out="${rest%%:*}"; extra="${rest#*:}"
         "$CC" -O2 -Wall -Wextra -fPIC -fvisibility=hidden $extra -shared \
             -o "$PRE/$out" "$MODS_SRC/$src"
