@@ -36,6 +36,51 @@ static int g_last_plane;
 static void *g_last_buf;
 static volatile int g_have_args;
 
+/* Optional screenshot capture (added by Goggles3-Toolkit for UI reverse engineering):
+ * when /data/local/tmp/odji/capture-on exists, the next pushed frame buffer is
+ * copied (bounded by its /proc/self/maps mapping) to capture.argb + capture.meta. */
+#define DH_CAPTURE_ON  "/data/local/tmp/odji/capture-on"
+#define DH_CAPTURE_BIN "/data/local/tmp/odji/capture.argb"
+#define DH_CAPTURE_META "/data/local/tmp/odji/capture.meta"
+static volatile int g_capturing;
+
+static void dh_capture_if_requested(void) {
+    if (g_capturing || !g_have_args || !g_last_buf) return;
+    if (access(DH_CAPTURE_ON, F_OK) != 0) return;
+    g_capturing = 1;
+    unlink(DH_CAPTURE_ON);
+    unsigned long start = 0, end = 0;
+    FILE *maps = fopen("/proc/self/maps", "r");
+    if (maps) {
+        char line[512];
+        while (fgets(line, sizeof line, maps)) {
+            unsigned long s = 0, e = 0;
+            if (sscanf(line, "%lx-%lx", &s, &e) == 2) {
+                unsigned long b = (unsigned long)g_last_buf;
+                if (b >= s && b < e) { start = s; end = e; break; }
+            }
+        }
+        fclose(maps);
+    }
+    size_t map_len = end > start ? (size_t)(end - start) : 0;
+    size_t want = (size_t)1920 * 1080 * 4;
+    size_t off = (size_t)((unsigned long)g_last_buf - start);
+    size_t len = 0;
+    if (map_len > off) { len = map_len - off; if (len > want) len = want; }
+    FILE *f = fopen(DH_CAPTURE_BIN, "wb");
+    if (f) {
+        if (len) fwrite(g_last_buf, 1, len, f);
+        fclose(f);
+    }
+    FILE *m = fopen(DH_CAPTURE_META, "w");
+    if (m) {
+        fprintf(m, "buf=%p plane=%d map=[%lx,%lx) off=%zu len=%zu\n",
+                g_last_buf, g_last_plane, start, end, off, len);
+        fclose(m);
+    }
+    g_capturing = 0;
+}
+
 /* The overlay panel registers here so it can redraw the window immediately
  * before the real push (E420Z's paint/n3menu design), which removes the
  * compositor-overwrite flicker. */
@@ -64,6 +109,7 @@ int duss_hal_display_push_frame(void *display_handle, int plane_id,
     g_last_plane = plane_id;
     g_last_buf = frame_buf;
     g_have_args = 1;
+    dh_capture_if_requested();
     if (g_pre_push) g_pre_push();
     int rc = dh_forward(g_real, display_handle, plane_id, frame_buf, &g_pushes);
     if (g_real && rc == 0) odji_health_frame();
