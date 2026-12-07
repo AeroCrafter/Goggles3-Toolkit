@@ -250,6 +250,23 @@ tools/analog/g3_analog_flash.py --source digital
   `set-nr 0` 关闭）。默认 `nr=1 alpha=0.60 lo=8 hi=70`。
 - 状态文件新增 `nr=`、`ant=` 字段，App/脚本可读。
 
+### 2.7 锁定 / 重搜 / 频谱页命令（daemon v0.4）
+
+```sh
+echo "source analog"   >> /data/local/tmp/odji/analog.cmd  # 扫一次 -> 锁最强 (lock=1)
+echo "rescan"          >> /data/local/tmp/odji/analog.cmd  # 重新扫台并锁最强
+echo "unlock"          >> /data/local/tmp/odji/analog.cmd  # 解除锁定（不会自动重搜）
+echo "lock"            >> /data/local/tmp/odji/analog.cmd  # 固定当前频率
+echo "spectrum on"     >> /data/local/tmp/odji/analog.cmd  # 打开频谱页（深色、红黄绿占用）
+echo "spectrum off"    >> /data/local/tmp/odji/analog.cmd
+echo "spectrum band R" >> /data/local/tmp/odji/analog.cmd  # 只看 Raceband
+```
+
+- 状态文件新增 `lock=`、`spectrum=` 字段；`nr=`、`ant=` 见 2.6。
+- 频谱页样式：8 band × 8 ch 柱状占用，绿=空闲(< -85 dBm)/黄=弱(-85..-70)/红=占用(> -70)，
+  底部 band 标签与图例，当前调谐频道有标记；截图 `docs/evidence/spectrum-page/`。
+- 实体键：**短按 BACK** 开/关频谱页（sdr-view 已实现命令注入），长按 BACK >1.2s 仍是 ODJI 菜单。
+
 ## 7. 固件 1600 兼容性备注
 
 - **可用**：SDR hook、RF 调谐/扫描/采集、`s2_sdr_daemon`、`display-hook`（找到并接管

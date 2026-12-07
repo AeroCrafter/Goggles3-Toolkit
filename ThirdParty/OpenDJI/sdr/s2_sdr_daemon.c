@@ -765,6 +765,12 @@ static int g_nr_on = 1;
 static u32 g_nr_alpha100 = 60;   /* 0.60 */
 static u32 g_nr_lo = 8;
 static u32 g_nr_hi = 70;
+/* Spectrum page (stock-style occupancy view, toggled from the UI keys) */
+static int g_spectrum_page = 0;
+static int g_locked = 0;          /* 1 = frequency is pinned; no auto re-tune */
+static u32 g_spec_band = 0;       /* 0 = ALL, 1..8 = A,B,E,F,R,H,L,D */
+static u64 g_spec_last_scan_us = 0;
+static const char *const SPEC_BANDS[] = {"A","B","E","F","R","H","L","D"};
 static u32 g_st_freq = 0u;
 static u32 g_st_hsync = 0u;
 static int g_st_cvbs = 0;
@@ -790,7 +796,100 @@ static void write_analog_status(int link, s32 signal_db, u32 frames, u32 uptime_
     p = buf_str(p, "cvbs=");      p = buf_u64(p, (u64)g_st_cvbs);      p = buf_str(p, "\n");
     p = buf_str(p, "nr=");        p = buf_u64(p, (u64)g_nr_on);        p = buf_str(p, "\n");
     p = buf_str(p, "ant=");       p = buf_u64(p, (u64)g_ant_chain);    p = buf_str(p, "\n");
+    p = buf_str(p, "spectrum=");  p = buf_u64(p, (u64)g_spectrum_page); p = buf_str(p, "\n");
+    p = buf_str(p, "lock=");      p = buf_u64(p, (u64)g_locked);        p = buf_str(p, "\n");
     write_file_atomic(PATH_ANALOG_TMP, PATH_ANALOG_ST, buf, (size_t)(p - buf));
+}
+
+/* ---- Stock-style analog spectrum page ------------------------------------
+ * 8 bands x 8 channels occupancy bars: green = free (< -85 dBm),
+ * yellow = weak (-85..-70), red = occupied (> -70). Drawn on the same 640x360
+ * canvas that sdr-view blits full-screen, so it inherits the goggles display
+ * path. Toggled with the BACK button (short press) while analog mode is active.
+ */
+static void render_spectrum_canvas(u32 seq, s32 sig_db, u32 tune_freq)
+{
+    const u32 BG      = 0xff0b1116u;
+    const u32 BAR_BG  = 0xff131d24u;
+    const u32 TEAL    = 0xff2fd3c8u;
+    const u32 DIM     = 0xff6f8a96u;
+    const u32 TXT     = 0xffe8f7ffu;
+    const u32 GREEN   = 0xff3fbf7fu;
+    const u32 YELLOW  = 0xffe0c24au;
+    const u32 RED     = 0xffe05a4au;
+    const u32 ACCENT  = 0xffb6ff3bu;
+
+    px_fill(0, 0, CANVAS_W, CANVAS_H, BG);
+    px_fill(0, 0, CANVAS_W, 26, 0xff0e1a20);
+    px_fill(0, 25, CANVAS_W, 1, TEAL);
+    px_text(8, 9, "ANALOG SPECTRUM", TXT);
+    char hl[64], *hp = hl;
+    hp = buf_str(hp, "BAND ");
+    hp = buf_str(hp, g_spec_band == 0 ? "ALL" : SPEC_BANDS[g_spec_band - 1]);
+    px_text(500, 9, hl, TEAL);
+
+    const u32 x0 = 10, x1 = CANVAS_W - 10;
+    const u32 y0 = 40, y1 = 292;      /* bar area */
+    const u32 nband = 8, nch = 8;
+    const u32 nbar = nband * nch;
+    const u32 span = x1 - x0;
+    const u32 bw = span / nbar;
+    const u32 gap = 1;
+    px_fill(x0, y1 + 1, span, 2, 0xff24343cu);
+
+    for (u32 b = 0; b < nband; b++) {
+        if (g_spec_band != 0 && g_spec_band != b + 1u) continue;
+        for (u32 c = 0; c < nch; c++) {
+            u32 idx = b * nch + c;
+            u32 x = x0 + idx * bw;
+            s32 d = g_scan_db[b][c];
+            u32 h = 0;
+            if (d > -110) {
+                h = (u32)(((d + 110) * (s32)(y1 - y0)) / 90);
+                if (h > y1 - y0) h = y1 - y0;
+            }
+            px_fill(x, y0, bw - gap, y1 - y0, BAR_BG);
+            if (h > 0) {
+                u32 col = (d > -70) ? RED : (d > -85 ? YELLOW : GREEN);
+                px_fill(x, y1 - h, bw - gap, h, col);
+            }
+            /* current tuned frequency caret */
+            u16 f = BAND_FREQ[b][c];
+            if (f && tune_freq == f) {
+                px_fill(x, y0 - 6, bw - gap, 4, ACCENT);
+            }
+        }
+        /* band separator */
+        px_fill(x0 + (b + 1u) * nch * bw - 1u, y0, 1, y1 - y0, 0xff24343cu);
+    }
+
+    /* band labels */
+    for (u32 b = 0; b < nband; b++) {
+        u32 cx = x0 + b * nch * bw + (nch * bw) / 2u - 3u;
+        int sel = (g_spec_band == 0 || g_spec_band == b + 1u);
+        px_text(cx, y1 + 8, SPEC_BANDS[b], sel ? TEAL : DIM);
+    }
+
+    /* legend + status */
+    px_fill(8, 312, 10, 8, GREEN);  px_text(22, 313, "FREE", DIM);
+    px_fill(78, 312, 10, 8, YELLOW); px_text(92, 313, "WEAK", DIM);
+    px_fill(148, 312, 10, 8, RED);  px_text(162, 313, "BUSY", DIM);
+    char sl[64], *sp = sl;
+    sp = buf_str(sp, "SIG ");
+    sp = buf_s64(sp, sig_db);
+    sp = buf_str(sp, "dBm  SHORT BACK=VIDEO");
+    px_text(8, 336, sl, DIM);
+
+    g_canvas.hdr.magic       = SDR_CANVAS_MAGIC;
+    g_canvas.hdr.w           = CANVAS_W;
+    g_canvas.hdr.h           = CANVAS_H;
+    g_canvas.hdr.seq         = seq;
+    g_canvas.hdr.mode        = 1;          /* reuse the drawing mode sdr-view blits */
+    g_canvas.hdr.freq_mhz    = tune_freq;
+    g_canvas.hdr.signal_db   = sig_db;
+    g_canvas.hdr.ant_sel     = g_ant_chain;
+    g_canvas.hdr.hsync_score = 0;
+    write_file_atomic(PATH_CANVAS_TMP, PATH_CANVAS_BIN, &g_canvas, sizeof(g_canvas));
 }
 
 /* ---- Unroll wrapped circular DMA snapshot in-place if needed ---- */
@@ -1291,6 +1390,7 @@ int c_main(int argc, char **argv)
                                 s2_cmd(fd, CMD_TUNE_5G, nf, 0, 0, 0, &rsp, tres, sizeof(tres), 3000);
                                 cur_mode = 1;
                                 g_st_mode = 1; g_st_freq = cur_freq;
+                                g_locked = 1;   /* manual channel choice pins the frequency */
                                 mset(g_psd_peak, 0, sizeof(g_psd_peak));
                             }
                         } else if (starts_with(line, "set-mode digital")) {
@@ -1330,6 +1430,7 @@ int c_main(int argc, char **argv)
                                 cur_mode = 1;
                                 g_demod_inited = 0;
                                 g_st_mode = 1; g_st_freq = cur_freq;
+                                g_locked = 1;   /* scan-once, then stay pinned (no mid-flight hopping) */
                                 mset(g_psd_peak, 0, sizeof(g_psd_peak));
                                 char smsg[96], *sp = smsg;
                                 sp = buf_str(sp, "SOURCE analog locked freq=");
@@ -1342,6 +1443,77 @@ int c_main(int argc, char **argv)
                                 out_str(smsg);
                                 render_canvas(1u, cur_freq, BAND_NAMES[cur_band], cur_ch,
                                               cur_dbm, cur_ant, 0u, ++frames, 0);
+                            }
+                        } else if (starts_with(line, "spectrum ")) {
+                            const char *sp2 = line + 9;
+                            if (starts_with(sp2, "band ")) {
+                                const char *bn = sp2 + 5;
+                                if (starts_with(bn, "ALL") || starts_with(bn, "all"))
+                                    g_spec_band = 0;
+                                else
+                                    for (u32 bi = 0; bi < 8u; bi++)
+                                        if (SPEC_BANDS[bi][0] == bn[0]) g_spec_band = bi + 1u;
+                                g_spec_last_scan_us = 0;
+                                out_str("spectrum band changed\n");
+                            } else {
+                                int want = g_spectrum_page ? 0 : 1;
+                                if (starts_with(sp2, "on")) want = 1;
+                                else if (starts_with(sp2, "off")) want = 0;
+                                if (want && !g_spectrum_page) {
+                                    if (cur_mode != 1) {
+                                        u32 bb = cur_band, bc = cur_ch ? cur_ch - 1u : 0u;
+                                        s32 bdb = cur_dbm;
+                                        out_str("spectrum: entering analog scan mode\n");
+                                        run_live_scan(fd, 1, &bb, &bc, &bdb);
+                                        cur_band = bb; cur_ch = bc + 1u;
+                                        cur_freq = BAND_FREQ[bb][bc];
+                                        u32 nf = mhz_to_nf(cur_freq);
+                                        if (nf) {
+                                            u32 rb = 0, tres[2] = {0};
+                                            s2_cmd(fd, CMD_SET_BW, 4u, 0, 0, 0, &rsp, &rb, 4u, 3000);
+                                            s2_cmd(fd, CMD_TUNE_5G, nf, 0, 0, 0, &rsp, tres, sizeof(tres), 3000);
+                                        }
+                                        cur_mode = 1;
+                                        g_demod_inited = 0;
+                                        g_st_mode = 1; g_st_freq = cur_freq;
+                                    }
+                                    g_spectrum_page = 1;
+                                    g_spec_last_scan_us = now_us();
+                                } else if (!want) {
+                                    g_spectrum_page = 0;
+                                }
+                                out_str("spectrum toggled\n");
+                            }
+                        } else if (starts_with(line, "lock") || starts_with(line, "unlock")
+                                   || starts_with(line, "rescan")) {
+                            if (starts_with(line, "unlock")) {
+                                g_locked = 0;
+                                out_str("UNLOCKED (auto search allowed)\n");
+                            } else if (starts_with(line, "rescan")) {
+                                u32 bb = cur_band, bc = cur_ch ? cur_ch - 1u : 0u;
+                                s32 bdb = cur_dbm;
+                                out_str("RESCAN + lock strongest...\n");
+                                run_live_scan(fd, 1, &bb, &bc, &bdb);
+                                cur_band = bb; cur_ch = bc + 1u;
+                                cur_freq = BAND_FREQ[bb][bc];
+                                u32 nf = mhz_to_nf(cur_freq);
+                                if (nf) {
+                                    u32 rb = 0, tres[2] = {0};
+                                    s2_cmd(fd, CMD_SET_BW, 4u, 0, 0, 0, &rsp, &rb, 4u, 3000);
+                                    s2_cmd(fd, CMD_TUNE_5G, nf, 0, 0, 0, &rsp, tres, sizeof(tres), 3000);
+                                }
+                                cur_mode = 1;
+                                g_demod_inited = 0;
+                                g_st_mode = 1; g_st_freq = cur_freq;
+                                g_locked = 1;
+                                char rl[64], *rp2 = rl;
+                                rp2 = buf_str(rp2, "RESCAN locked ");
+                                rp2 = buf_u64(rp2, cur_freq);
+                                rp2 = buf_str(rp2, "MHz\n");
+                                out_str(rl);
+                            } else {
+                                g_locked = 1;
+                                out_str("LOCKED (frequency pinned)\n");
                             }
                         } else if (starts_with(line, "set-nr")) {
                             /* set-nr <0|1> [alpha_x100] [motion_lo] [motion_hi] */
@@ -1412,7 +1584,27 @@ int c_main(int argc, char **argv)
                 unroll_iq_buf(rsp.len, rsp.status);
                 cur_dbm = process_iq_frame(g_iq_buf, rsp.len, cur_ant, 1, &hsync, &cvbs_ok);
                 g_st_mode = 1; g_st_freq = cur_freq; g_st_hsync = hsync; g_st_cvbs = cvbs_ok;
-                if (cur_dbm > -75 || cvbs_ok) {
+                if (g_spectrum_page) {
+                    /* refresh the occupancy scan every ~12 s while the page is open */
+                    if (now_us() - g_spec_last_scan_us > 12000000ULL) {
+                        u32 sb = cur_band, sc = cur_ch ? cur_ch - 1u : 0u;
+                        s32 sdb = cur_dbm;
+                        run_live_scan(fd, 1, &sb, &sc, &sdb);
+                        u32 nf = mhz_to_nf(cur_freq);
+                        if (nf) {
+                            u32 rb = 0, tres[2] = {0};
+                            s2_cmd(fd, CMD_SET_BW, 4u, 0, 0, 0, &rsp, &rb, 4u, 3000);
+                            s2_cmd(fd, CMD_TUNE_5G, nf, 0, 0, 0, &rsp, tres, sizeof(tres), 3000);
+                        }
+                        g_spec_last_scan_us = now_us();
+                    }
+                    frames++;
+                    render_spectrum_canvas(frames, cur_dbm, cur_freq);
+                    if ((frames & 7u) == 0u) {
+                        write_analog_status(cur_dbm > -80 ? 1 : 0, cur_dbm, frames,
+                                            (u32)((now_us() - t_start) / 1000000ULL));
+                    }
+                } else if (cur_dbm > -75 || cvbs_ok) {
                     frames++;
                     render_canvas(1u, cur_freq, BAND_NAMES[cur_band], cur_ch, cur_dbm, cur_ant, hsync, frames, cvbs_ok);
                     if ((frames & 3u) == 0u) {

@@ -45,6 +45,7 @@
 #define SV_DIR          "/data/local/tmp/odji"
 #define SV_CANVAS_PATH  SV_DIR "/sdr-canvas.bin"
 #define SV_ANALOG_ON    SV_DIR "/analog-on"
+#define SV_ANALOG_CMD   SV_DIR "/analog.cmd"
 #define SV_DISABLE_FLAG SV_DIR "/sdr-view-off"
 #define SV_LOG_PATH     SV_DIR "/sdr-view.log"
 
@@ -206,6 +207,16 @@ static void sv_toggle_analog(const char *why)
     }
 }
 
+static void sv_queue_cmd(const char *cmd)
+{
+    int fd = open(SV_ANALOG_CMD, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd < 0) return;
+    write(fd, cmd, strlen(cmd));
+    write(fd, "\n", 1);
+    close(fd);
+    sv_log("queued daemon cmd: %s", cmd);
+}
+
 static void sv_poll_back_longpress(int *fds, int nfds, long *down_ms, int *triggered)
 {
     for (int i = 0; i < nfds; i++) {
@@ -219,6 +230,12 @@ static void sv_poll_back_longpress(int *fds, int nfds, long *down_ms, int *trigg
                     *down_ms = sv_now_ms();
                     *triggered = 0;
                 } else if (ev.value == 0) {
+                    /* Short press (<1.1 s) = spectrum page toggle; the long-press
+                     * path (>1.2 s) keeps opening/closing the ODJI menu. */
+                    long held = *down_ms > 0 ? (sv_now_ms() - *down_ms) : 0;
+                    if (!*triggered && held >= 40 && held < 1100) {
+                        sv_queue_cmd("spectrum toggle");
+                    }
                     *down_ms = 0;
                     *triggered = 0;
                 }
