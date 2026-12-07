@@ -55,3 +55,12 @@ python3 tools/device/verify_analog_display.py --png /tmp/verify.png
   需要对象地址时用**本进程回调里顺手缓存**（例如 Size(ds) 参数）或 hook 时记录，
   禁止主动扫堆。
 - 恢复步骤：长按电源键关机再开机 → 双击桌面「G3模拟图传安装器」→ 稳定插件集自动恢复。
+
+## 后续计划：在"选择机型"菜单里加"模拟图传"（安全路线）
+1. 不再扫堆：`mod_analog_switch` 的 Size(ds) hook 会把真实数据源对象指针缓存到
+   `/data/local/tmp/odji/ds-ptr`（用户打开一次"选择机型"即可）；
+2. 用 `tools/device/test_extra_row.py <pid>` 以真实 ds 调用 At(ds, 10)：
+   插件用 `MxBindableMenuItemData_CreateCopy()` 深拷贝最后一行数据对象，并把标题
+   字段（data+0x80）改为 "模拟图传"，返回给列表 → 列表自己创建第 11 行视图；
+3. 用 `mod_actprobe`（只读日志钩子）记录用户点选 O4/O3 时触发的激活函数与参数，
+   据此在 ANALOG 行被选中时改成"进入模拟模式"（而不是切换 UAV 类型）。
