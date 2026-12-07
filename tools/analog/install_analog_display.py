@@ -207,7 +207,7 @@ def stable_ui(restart: bool) -> str | None:
 
 
 def inject() -> str | None:
-    p = stable_ui(restart=True)
+    p = stable_ui(restart=False)
     if not p:
         print("  stock UI not running")
         return None
@@ -222,9 +222,6 @@ def inject() -> str | None:
             print("  injected:", [l for l in out.splitlines() if "dlopen" in l][-1:])
             return p if ui_pid() == p else ui_pid()
         p = ui_pid() or stable_ui(restart=False)
-        if not p:
-            print("  stock UI disappeared; restarting")
-            p = stable_ui(restart=True)
         if not p:
             break
         time.sleep(2)
