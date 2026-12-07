@@ -72,7 +72,23 @@ def runs(rows: list[tuple[int, int, str, str]]) -> list[tuple[int, int]]:
 
 
 def read_mem(pid: str, addr: int, length: int) -> bytes:
-    return shb(f"{G3} --read {pid} {hex(addr)} {hex(length)}")
+    """Read target memory: dd from /proc/<pid>/mem on the device (page aligned),
+    then pull the file.  Falls back to g3inject's process_vm_readv reader."""
+    start = addr & ~0xFFF
+    skip_pages = start // 4096
+    count_pages = (addr - start + length + 0xFFF) // 4096
+    tmp = "/data/local/tmp/odji/cap.bin"
+    out = sh(f"dd if=/proc/{pid}/mem of={tmp} bs=4096 skip={skip_pages} "
+             f"count={count_pages} 2>&1; ls -l {tmp} 2>/dev/null", timeout=120)
+    if "No such" in out or "Permission denied" in out or "cannot" in out.lower():
+        return shb(f"{G3} --read {pid} {hex(addr)} {hex(length)}")
+    pull = subprocess.run([ADB, "pull", tmp, "/tmp/g3_cap_raw.bin"],
+                          capture_output=True, text=True, timeout=180)
+    if pull.returncode != 0 or not os.path.exists("/tmp/g3_cap_raw.bin"):
+        return b""
+    data = open("/tmp/g3_cap_raw.bin", "rb").read()
+    off = addr - start
+    return data[off:off + length]
 
 
 def to_png(raw: bytes, stride: int, out_path: str) -> str:
