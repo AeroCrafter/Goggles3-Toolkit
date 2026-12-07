@@ -221,7 +221,7 @@ static void *wrap_at(void *ds, int index)
  * aircraft" list the user actually opens on G3): its StatusMenuDataSource base
  * interface lives at vtable slots [23]=Size [24]=At.
  */
-#define AS_TARGETS 2
+#define AS_TARGETS 3
 struct as_target {
     const char *name;
     int size_slot;
@@ -237,6 +237,7 @@ struct as_target {
 static struct as_target g_targets[AS_TARGETS] = {
     { "__vmt_DuMenuItemsDataSourcePlayerRadioGroupMenu", 11, 12, 0, 0, 0, 0, {0}, {0}, 0 },
     { "__vmt_DuStatusMenuUavSwitchDataSource",          23, 24, 0, 0, 0, 0, {0}, {0}, 0 },
+    { "__vmt_DuStatusMenuUavSwitchItemMenuDataSource",  11, 12, 0, 0, 0, 0, {0}, {0}, 0 },
 };
 
 static void as_action_for(struct as_target *t)
@@ -294,9 +295,10 @@ static void *wrap_at##N(void *ds, int index) { \
 
 DEFINE_WRAPS(0)
 DEFINE_WRAPS(1)
+DEFINE_WRAPS(2)
 
-static void *wrap_size_table[AS_TARGETS] = { (void *)wrap_size0, (void *)wrap_size1 };
-static void *wrap_at_table[AS_TARGETS]   = { (void *)wrap_at0,   (void *)wrap_at1 };
+static void *wrap_size_table[AS_TARGETS] = { (void *)wrap_size0, (void *)wrap_size1, (void *)wrap_size2 };
+static void *wrap_at_table[AS_TARGETS]   = { (void *)wrap_at0,   (void *)wrap_at1,   (void *)wrap_at2 };
 
 static int as_patch_one(struct as_target *t, int idx)
 {

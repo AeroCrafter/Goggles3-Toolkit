@@ -36,6 +36,7 @@
 #define SV_FRAME_W      1920
 #define SV_FRAME_H      1080
 #define SV_FRAME_BYTES  ((size_t)SV_FRAME_W * SV_FRAME_H * 4u)
+#define SV_ALIGNED_BYTES (8192u * SV_FRAME_H)   /* fw1600 stride 8192: 0x870000 */
 #define SV_MAX_SURF     8
 
 #define SV_CANVAS_MAGIC 0x5244534fu /* "OSDR" */
@@ -65,32 +66,32 @@ typedef struct {
 
 /* Pure 2x centered upscale blit (640x360 -> 1280x720 at x=320, y=180) into 1920x1080 ARGB.
  * Also exported for host unit testing. */
-void sv_blit_2x_centered(uint32_t *dst_fb, int dst_w, int dst_h,
+void sv_blit_2x_centered(uint32_t *dst_fb, int dst_w, int dst_h, int stride,
                          const uint32_t *src_px, int src_w, int src_h)
 {
     if (!dst_fb || !src_px || dst_w < src_w * 2 || dst_h < src_h * 2) return;
     int ox = (dst_w - src_w * 2) / 2;
     int oy = (dst_h - src_h * 2) / 2;
-    /* Thin 2 px cyan accent frame around the 1280x720 live RF view */
+    if (stride < dst_w) stride = dst_w;
     uint32_t border = 0xff2fd3c8u;
     if (ox >= 2 && oy >= 2) {
         for (int x = ox - 2; x < ox + src_w * 2 + 2; x++) {
-            dst_fb[(oy - 2) * dst_w + x] = border;
-            dst_fb[(oy - 1) * dst_w + x] = border;
-            dst_fb[(oy + src_h * 2) * dst_w + x] = border;
-            dst_fb[(oy + src_h * 2 + 1) * dst_w + x] = border;
+            dst_fb[(size_t)(oy - 2) * (size_t)stride + x] = border;
+            dst_fb[(size_t)(oy - 1) * (size_t)stride + x] = border;
+            dst_fb[(size_t)(oy + src_h * 2) * (size_t)stride + x] = border;
+            dst_fb[(size_t)(oy + src_h * 2 + 1) * (size_t)stride + x] = border;
         }
         for (int y = oy; y < oy + src_h * 2; y++) {
-            dst_fb[y * dst_w + (ox - 2)] = border;
-            dst_fb[y * dst_w + (ox - 1)] = border;
-            dst_fb[y * dst_w + (ox + src_w * 2)] = border;
-            dst_fb[y * dst_w + (ox + src_w * 2 + 1)] = border;
+            dst_fb[(size_t)y * (size_t)stride + (ox - 2)] = border;
+            dst_fb[(size_t)y * (size_t)stride + (ox - 1)] = border;
+            dst_fb[(size_t)y * (size_t)stride + (ox + src_w * 2)] = border;
+            dst_fb[(size_t)y * (size_t)stride + (ox + src_w * 2 + 1)] = border;
         }
     }
     for (int y = 0; y < src_h; y++) {
         const uint32_t *srow = src_px + (size_t)y * (size_t)src_w;
-        uint32_t *d0 = dst_fb + (size_t)(oy + y * 2) * (size_t)dst_w + ox;
-        uint32_t *d1 = d0 + dst_w;
+        uint32_t *d0 = dst_fb + (size_t)(oy + y * 2) * (size_t)stride + ox;
+        uint32_t *d1 = d0 + stride;
         for (int x = 0; x < src_w; x++) {
             uint32_t p = srow[x];
             d0[x * 2]     = p;
@@ -118,6 +119,7 @@ static volatile unsigned long g_seq_last;
 static volatile int g_nsurf_seen;
 static pthread_t g_worker;
 static uint32_t *g_surfs[SV_MAX_SURF];
+static int g_strides[SV_MAX_SURF];
 static int g_nsurf = 0;
 static int (*g_repush)(void) = NULL;
 
@@ -187,27 +189,49 @@ static int sv_find_surfaces(void)
     if (!f) { sv_log("find_surfaces: no maps"); return 0; }
     g_nsurf = 0;
     char line[512];
-    int dmabuf_lines = 0, parsed = 0, max_size = 0, last_parse_fail = 0;
+    unsigned long run_lo = 0, run_hi = 0;
+    int run_ok = 0;
+    int dmabuf_lines = 0, big_runs = 0;
     while (fgets(line, sizeof line, f)) {
         if (!strstr(line, "dmabuf") && !strstr(line, "ion") && !strstr(line, "gralloc"))
             continue;
         dmabuf_lines++;
         unsigned long lo = 0, hi = 0;
         char perms[8] = {0};
-        if (sscanf(line, "%lx-%lx %7s", &lo, &hi, perms) != 3) { last_parse_fail = 1; continue; }
-        parsed++;
-        size_t sz = (size_t)(hi - lo);
-        if ((int)sz > max_size) max_size = (int)sz;
-        if (g_nsurf >= SV_MAX_SURF) continue;
+        if (sscanf(line, "%lx-%lx %7s", &lo, &hi, perms) != 3) continue;
         if (perms[0] != 'r' || perms[1] != 'w') continue;
-        if (sz != SV_FRAME_BYTES) continue; /* exact 1920x1080x4 only! */
-        g_surfs[g_nsurf++] = (uint32_t *)(uintptr_t)lo;
+        if (run_ok && lo == run_hi) {
+            run_hi = hi;   /* contiguous rw dmabuf VMAs -> one buffer */
+        } else {
+            if (run_ok && g_nsurf < SV_MAX_SURF) {
+                size_t sz = (size_t)(run_hi - run_lo);
+                /* fw1600: linear 8,294,400 or stride-8192 padded 8,847,360 */
+                if (sz == SV_FRAME_BYTES || sz >= SV_ALIGNED_BYTES) {
+                    g_surfs[g_nsurf] = (uint32_t *)(uintptr_t)run_lo;
+                    g_strides[g_nsurf] = (sz >= SV_ALIGNED_BYTES) ? 8192 : SV_FRAME_W;
+                    sv_log("surface #%d base=%p size=0x%zx stride=%d",
+                           g_nsurf, (void *)run_lo, sz, g_strides[g_nsurf]);
+                    big_runs++;
+                    g_nsurf++;
+                }
+            }
+            run_lo = lo; run_hi = hi; run_ok = 1;
+        }
+    }
+    if (run_ok && g_nsurf < SV_MAX_SURF) {
+        size_t sz = (size_t)(run_hi - run_lo);
+        if (sz == SV_FRAME_BYTES || sz >= SV_ALIGNED_BYTES) {
+            g_surfs[g_nsurf] = (uint32_t *)(uintptr_t)run_lo;
+            g_strides[g_nsurf] = (sz >= SV_ALIGNED_BYTES) ? 8192 : SV_FRAME_W;
+            sv_log("surface #%d base=%p size=0x%zx stride=%d",
+                   g_nsurf, (void *)run_lo, sz, g_strides[g_nsurf]);
+            big_runs++;
+            g_nsurf++;
+        }
     }
     fclose(f);
     if (g_nsurf == 0 && (call_no % 10) == 1)
-        sv_log("find_surfaces #%d: dmabuf_lines=%d parsed=%d parse_fail=%d max_size=%d want=%lu",
-               call_no, dmabuf_lines, parsed, last_parse_fail, max_size,
-               (unsigned long)SV_FRAME_BYTES);
+        sv_log("find_surfaces #%d: dmabuf_lines=%d big_runs=%d", call_no, dmabuf_lines, big_runs);
     return g_nsurf;
 }
 
@@ -345,7 +369,7 @@ static void *sv_worker_main(void *arg)
                 last_seq = g_canvas.hdr.seq;
                 g_seq_last = last_seq;
                 for (int i = 0; i < g_nsurf; i++) {
-                    sv_blit_2x_centered(g_surfs[i], SV_FRAME_W, SV_FRAME_H,
+                    sv_blit_2x_centered(g_surfs[i], SV_FRAME_W, SV_FRAME_H, g_strides[i],
                                         g_canvas.pixels, (int)SV_CANVAS_W, (int)SV_CANVAS_H);
                 }
                 g_blits++;
