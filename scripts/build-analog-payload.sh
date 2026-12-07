@@ -98,7 +98,8 @@ else
         "mods/lut/lut.c:mod_lut.so:-I$MODS_SRC" \
         "mods/keylog2/keylog2.c:mod_keylog2.so:-I$MODS_SRC" \
         "mods/capwatch/capwatch.c:mod_capwatch.so:-I$MODS_SRC" \
-        "mods/mute2/mute2.c:mod_mute2.so:-I$MODS_SRC"; do
+        "mods/mute2/mute2.c:mod_mute2.so:-I$MODS_SRC" \
+        "mods/dsscan/dsscan.c:mod_dsscan.so:-I$MODS_SRC"; do
         src="${spec%%:*}"; rest="${spec#*:}"; out="${rest%%:*}"; extra="${rest#*:}"
         "$CC" -O2 -Wall -Wextra -fPIC -fvisibility=hidden $extra -shared \
             -o "$PRE/$out" "$MODS_SRC/$src"

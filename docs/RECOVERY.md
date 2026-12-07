@@ -46,3 +46,12 @@ python3 tools/device/verify_analog_display.py --png /tmp/verify.png
 - 不 `kill -9` `dji_glasses` / `s2_sdr_daemon`（除非接受重启/重建 bringup）；
 - 注入 mod 先确认它不会在构造函数里阻塞；注入工具保持超时保护；
 - 出问题先断电重启，设备会回到 100% 原厂（SDR hook 也是易失的）。
+
+## 2026-12-08 02:47 第三次事故：UI 进程内扫描 /proc/self/mem 导致 adbd 卡死
+- 为定位"列表数据源对象"，在 UI 进程里加了只读堆扫描 mod（`mod_dsscan`，用 pread
+  扫所有 rw 匿名映射找 vtable 指针）。扫描开始后 **adb shell 无响应、USB 仍枚举**，
+  之后变成 `adb offline`，无自动恢复 → 需要长按电源键重启。
+- **教训：不要在大进程（UI）里做全堆 /proc/self/mem 扫描**，即使只读也会拖死系统；
+  需要对象地址时用**本进程回调里顺手缓存**（例如 Size(ds) 参数）或 hook 时记录，
+  禁止主动扫堆。
+- 恢复步骤：长按电源键关机再开机 → 双击桌面「G3模拟图传安装器」→ 稳定插件集自动恢复。
