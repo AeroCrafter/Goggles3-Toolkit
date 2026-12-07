@@ -221,6 +221,41 @@ final class AnalogPanelModel: ObservableObject {
         }
     }
 
+    /// One click for the whole user objective: write the SD FCC flag / clear
+    /// the CE crackconfig first (while the card volume is still mounted), then
+    /// install the analog SDR receive stack, then arm FCC and turn GPS off.
+    /// The install can switch USB from mass-storage/RNDIS to ADB, which is why
+    /// the card is handled first.
+    func oneClickAll() {
+        guard !busy, let installer else { return }
+        busy = true
+        phase = .enablingADB
+        logLines.removeAll()
+        append("== 一键：模拟接收 + FCC + 关 GPS ==")
+        let volume = removableVolumes().first
+        Task.detached(priority: .userInitiated) {
+            var sdOK = true
+            if let volume {
+                sdOK = installer.removeCECrackConfig(from: volume)
+                if !installer.writeFCCFile(to: volume) { sdOK = false }
+            }
+            let installOK = installer.install()
+            let toolsOK = installOK ? installer.fccAndGPSOff() : false
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.phase = installOK ? .done : .failed
+                self.autoCooldown = installOK ? 150 : 600
+                self.busy = false
+                let sd = volume == nil
+                    ? "未检测到 SD 卷（请用 FCC 向导）"
+                    : (sdOK ? "已写 FCC/清 CE" : "SD 写入失败")
+                self.append("一键流程：模拟接收 \(installOK ? "完成" : "失败")；"
+                    + "FCC/GPS \(toolsOK ? "完成" : "未完成")；\(sd)")
+                self.refreshStatus()
+            }
+        }
+    }
+
     func restore() {
         guard !busy, let installer else { return }
         autoInstall = false
@@ -371,6 +406,19 @@ struct AnalogPanel: View {
                         .disabled(model.busy || !model.status.adbPresent)
                 }
                 .controlSize(.large)
+                Button {
+                    model.oneClickAll()
+                } label: {
+                    Label("一键：模拟接收 + FCC + 关 GPS", systemImage: "sparkles")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(model.busy || (!model.status.adbPresent && !model.status.usbPresent))
+                Text("顺序：写 SD 的 ham_cfg_support/清 CE → 安装模拟接收 → FCC 标记/国家码 US + 关 GPS。没有 ADB 时安装会先尝试 DUML 开启。FCC 需断电重启验证。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Toggle("连接眼镜后自动安装", isOn: $model.autoInstall)
                     .toggleStyle(.switch)
                     .controlSize(.small)
