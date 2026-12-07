@@ -150,10 +150,11 @@ static void *as_hook_at(void *ds, int index)
     if (index >= count - 1)
         as_log("At(ds=%p, index=%d) live_count=%d", ds, index, count);
     if (index == count && g_at) {
-        void *p1 = g_at(ds, 0);
-        void *p2 = g_at(ds, 0);
-        void *item = p2 ? p2 : p1;
-        as_log("At(%d): template items %p %p (same=%d)", index, p1, p2, p1 == p2);
+        void *p0 = g_at(ds, 0);
+        void *p12 = g_at(ds, 12);   /* a distinct stored item if the LUT has 13 slots */
+        void *item = p12 ? p12 : p0;
+        as_log("At(%d): templates idx0=%p idx12=%p chosen=%p (same=%d)",
+               index, p0, p12, item, p0 == p12);
         if (item && !odji_flag_enabled(AS_SAFE)) {
             if (g_newstr) {
                 void *s = g_newstr("ANALOG");
@@ -207,6 +208,7 @@ static int as_setup(void)
     g_autoobj = obj;
     as_log("hooks installed: Size orig=%p tramp=%p At orig=%p tramp=%p (initial count=%d)",
            size_fn, g_size, at_fn, g_at, count);
+    as_log("template strategy: At(12) first, At(0) fallback");
     return 1;
 }
 
@@ -231,7 +233,7 @@ static int as_init(void)
 {
     if (!as_is_ui()) return 0;
     if (!odji_flag_enabled(AS_FLAG)) { as_log("disabled (no analog-switch-on)"); return 0; }
-    as_log("init v0.5");
+    as_log("init v0.6");
     if (pthread_create(&g_thr, NULL, as_thread, NULL) != 0) return -1;
     return 0;
 }
@@ -240,7 +242,7 @@ static void as_exit(void) { if (g_done) pthread_join(g_thr, NULL); }
 
 static const odji_mod_t g_mod = {
     .name = "analog-switch",
-    .version = "0.5.0",
+    .version = "0.6.0",
     .api_version = ODJI_MOD_API_VERSION,
     .init = as_init,
     .exit = as_exit,
