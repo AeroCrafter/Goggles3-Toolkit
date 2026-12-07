@@ -58,3 +58,19 @@ directly; the `dji_sys` handlers `ac103/ac202/ac203` are the sources that feed
 
 Until that is validated, the App treats `ham_cfg_support` as “written, must be
 verified on the goggles” rather than a guaranteed FCC switch.
+
+## `IDS: sdr_country_code` — the value to watch
+
+`dji_sys` logs the actual value it uses for the SDR region:
+
+```
+IDS: sdr_country_code = 0x%x
+```
+
+The `ac103/ac202/ac203/ac205` handlers read the country code from the
+aircraft/RC/WMS, then this IDS value is what the SDR agent forwards to the
+Sparrow2.  For FCC testing, the App now shows the last
+`IDS: sdr_country_code` line in the FCC toolbox (needs ADB); compare it before
+and after the `ham_cfg_support` / country changes.  If it stays at the CN/CE
+value, the file is not reaching `dji_sys`, and the next lever is this IDS
+value / the `dji_sdrs_agent` CRC file, not the SD flag.

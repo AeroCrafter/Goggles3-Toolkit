@@ -567,6 +567,7 @@ public final class AnalogInstaller: @unchecked Sendable {
         public var fccPresent = false
         public var fccMarker = false
         public var countryCode = ""
+        public var sdrCountryCode = ""
         public var analogSwitch = false
         public init() {}
         public var gpsOff: Bool { gpsKeeperPID != nil && gpsStatus == 0 }
@@ -595,6 +596,11 @@ public final class AnalogInstaller: @unchecked Sendable {
         s.fccPresent = s.fccMarker || onCard
         s.analogSwitch = !adbShell("ls /data/local/tmp/odji/analog-switch-on 2>/dev/null").output
             .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // dji_sys logs the actual SDR region value it hands to the SDR agent
+        // (the same path that ultimately feeds the RF region).
+        let sdrLine = adbShell("tail -c 400000 /blackbox/system/system.log 2>/dev/null | grep 'IDS: sdr_country_code' | tail -1").output
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !sdrLine.isEmpty { s.sdrCountryCode = sdrLine }
         return s
     }
 

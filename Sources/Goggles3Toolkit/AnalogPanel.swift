@@ -541,6 +541,12 @@ struct AnalogPanel: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
+                    if !model.deviceStatus.sdrCountryCode.isEmpty {
+                        Text("SDR 区域日志：\(model.deviceStatus.sdrCountryCode)")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                     HStack(spacing: 8) {
                         Button("一键 FCC + 关 GPS") { model.fccAndGPSOff() }
                             .buttonStyle(.borderedProminent)
