@@ -135,7 +135,7 @@ struct FCCWizardView: View {
                 .foregroundStyle(.secondary)
             Text("ham_cfg_support")
                 .font(.system(.body, design: .monospaced).weight(.semibold))
-            Text("不要改名、不要加扩展名、不要写入内容。G3 每次开机都会读取它，所以写入一次后 FCC 会一直保持开启。")
+            Text("不要改名、不要加扩展名、不要写入内容。G3 会在开机时尝试读取；部分 v01.00.1000 之后的固件可能忽略它，写入后请实测。")
                 .foregroundStyle(.secondary)
             if let selected {
                 Text("目标：\(selected.path)/ham_cfg_support")
@@ -163,10 +163,10 @@ struct FCCWizardView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("插回眼镜并开机", systemImage: "eyeglasses")
                 .font(.headline)
-            Text("把卡插回 Goggles 3，装好电池并开机。FCC 文件会留在卡上，以后每次重启都会重新读取，FCC 保持开启。")
+            Text("把卡插回 Goggles 3，装好电池并开机。FCC 文件留在卡上；若固件读取它，重启后会保持开启，否则需要另找持久化入口。")
                 .foregroundStyle(.secondary)
             Divider()
-            Text("验证：设置 → 图传 → 频道模式 → 手动；FCC 下 40 MHz / 60 MHz 应能看到 3 个频道。")
+            Text("验证：主菜单 → Transmission（图传）→ Pilot → Channel Mode → Manual；FCC 下 40 MHz / 60 MHz 应能看到 3 个频道。")
                 .font(.callout.weight(.medium))
             Text("如果重启后仍只有 CE 频道，说明当前固件没有读取这个文件（社区反馈 v1000 之后部分版本会失效），把结果告诉我，我再走国家码 / SDR 那条路。")
                 .font(.caption)

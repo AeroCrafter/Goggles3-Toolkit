@@ -365,7 +365,7 @@ struct AnalogPanel: View {
                     .font(.headline)
                 Button("FCC 写入向导（SD 卡插 Mac）") { model.openFCCWizard() }
                     .buttonStyle(.borderedProminent)
-                Text("向导会一步步提示：断电取卡 → 插 Mac → 写 0 字节 ham_cfg_support → 推出 → 插回眼镜开机。写入后每次重启都会重新读取，FCC 保持开启。")
+                Text("向导会一步步提示：断电取卡 → 插 Mac → 写 0 字节 ham_cfg_support → 推出 → 插回眼镜开机。固件会在开机时尝试读取；社区反馈部分 v01.00.1000 之后的固件可能忽略该文件，写入后请实测。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -439,6 +439,10 @@ struct AnalogPanel: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Text("需要系统「屏幕录制」权限；开始前会自动关闭 ODJI 叠加，停止后恢复。")
+                    Text("实验性：fw1600 的显示缓冲不是线性 1920×1080 ARGB（dmabuf 映射最大约 40 KB），设备端 overlay 可能找不到 surface；G3 → Mac 投屏是主路径。")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 } else {
@@ -450,7 +454,7 @@ struct AnalogPanel: View {
                 Label("眼镜工具箱", systemImage: "wrench.and.screwdriver")
                     .font(.headline)
                 if model.status.adbPresent {
-                    row("FCC/HAM \((model.deviceStatus.fccPresent || model.fccArmedLocal) ? "已启用（SD 文件；重启保持）" : "未启用")",
+                    row("FCC/HAM \((model.deviceStatus.fccPresent || model.fccArmedLocal) ? "已写入（待开机验证）" : "未写入")",
                         ok: model.deviceStatus.fccPresent || model.fccArmedLocal)
                     row("GPS \(model.deviceStatus.gpsOff ? "已关闭（GNSS 无定位）" : "开启")",
                         ok: !model.deviceStatus.gpsOff)
@@ -489,7 +493,7 @@ struct AnalogPanel: View {
                     }
                     .controlSize(.small)
                     .disabled(model.deviceToolsBusy)
-                    Text("FCC 解锁文件在 microSD 根目录，写入后每次重启都会重新读取，所以 FCC 会保持开启；只有删除文件/换卡才会关闭。GPS 关闭是运行时电源门控，重启后自动恢复。")
+                    Text("FCC 解锁文件在 microSD 根目录，由固件在开机时读取；若新固件忽略它，需要另找持久化入口。GPS 关闭是运行时电源门控，重启后自动恢复。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -547,8 +551,8 @@ struct AnalogPanel: View {
                         ok: model.status.cvbs)
                 }
                 row("眼镜 UI \(model.status.uiRunning ? "运行中" : "未运行") · "
-                    + (model.status.modsLoaded > 0 ? "已注入 \(model.status.modsLoaded) 个模组" : "原厂"),
-                    ok: model.status.uiRunning && model.status.modsLoaded > 0)
+                    + (model.status.customUI ? "已注入 \(model.status.modsLoaded) 个模组" : "原厂"),
+                    ok: model.status.uiRunning && model.status.customUI)
                 if !model.status.lastScanHit.isEmpty {
                     Text("扫描：" + model.status.lastScanHit)
                         .font(.caption2.monospaced())
