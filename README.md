@@ -101,6 +101,7 @@ macOS 重建脚本与预编译产物：`bash scripts/build-analog-payload.sh`。
 
 如果第 3 步提示不可写，通常是 macOS 只读挂载：在「磁盘工具」里启用写入，或换一个读卡器。
 - **注意**：社区反馈 `ham_cfg_support` 在 v01.00.1000 之后的部分固件可能失效。如果 1600 重启后仍回到 CE，说明文件没有被读取（不是文件被清除）；需要另找持久化入口或降级，这一步尚未完成。
+- **不要放 `crackconfig`**：fw1600 的 `dji_sys` 会把 `crackconfig` 内容匹配到 EU 国家码表（AT..SI），强制 CE；FCC 用户请保持卡根目录没有该文件。App 的 FCC 向导/工具箱提供「移除 CE 覆盖（crackconfig）」。逆向细节见 [docs/FCC-REGION-RE.md](docs/FCC-REGION-RE.md)。
 - **模拟模式（Mac 控制）**：写入眼镜的 `/data/local/tmp/odji/analog.cmd`，可切换 DIGITAL ↔ ANALOG、显示/隐藏 ODJI 菜单、调谐 BAND/CH/MHz、扫描频道。fw 1600 上自研 UI 进程运行在 `su` SELinux 域，读不到 `/dev/input`，所以实体 5D/BACK 暂时不能驱动 ODJI 菜单；这条 Mac 控制通路是当前可用的替代入口。
 - **远程按键**：面板的 ↑↓←→/OK/BACK 和 `g3-analog --key up|down|left|right|enter|back` 会写
   `/data/local/tmp/odji/key.cmd`；`mod_analog_menu` 用与物理键相同的 `am_input()` 处理，实测

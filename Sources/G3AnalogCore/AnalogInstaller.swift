@@ -768,6 +768,30 @@ public final class AnalogInstaller: @unchecked Sendable {
         }
     }
 
+    /// Remove the CE-override `crackconfig` file from the SD root.  On fw1600
+    /// the dji_sys crackconfig parser matches an EU country-code table
+    /// (AT..SI) and forces CE; it is the opposite of the FCC `ham_cfg_support`
+    /// flag and must not be left on the card if the user wants FCC.
+    @discardableResult
+    public func removeCECrackConfig(from volume: URL) -> Bool {
+        let fm = FileManager.default
+        var removed = false
+        for name in ["crackconfig", "._crackconfig"] {
+            let target = volume.appendingPathComponent(name, isDirectory: false)
+            guard fm.fileExists(atPath: target.path) else { continue }
+            do {
+                try fm.removeItem(at: target)
+                removed = true
+                log("已移除 CE 覆盖文件 \(target.path)")
+            } catch {
+                log("移除 CE 覆盖失败：\(error.localizedDescription)")
+                return false
+            }
+        }
+        if !removed { log("SD 卡根目录没有 crackconfig（无 CE 覆盖）。") }
+        return true
+    }
+
     /// One combined action: FCC file (needs a power-cycle) + GPS off now.
     public func fccAndGPSOff() -> Bool {
         let fcc = fccSet(true)

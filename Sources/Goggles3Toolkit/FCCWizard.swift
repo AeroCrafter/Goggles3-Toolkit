@@ -147,6 +147,14 @@ struct FCCWizardView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .truncationMode(.middle)
+                Button("移除 CE 覆盖（crackconfig）") {
+                    Task { _ = await model.removeCECrackConfig(selected) }
+                }
+                .controlSize(.small)
+                Text("如果卡根目录有 crackconfig（EU/CE 覆盖），它会把眼镜锁回 CE；FCC 用户请先移除。")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

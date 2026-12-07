@@ -190,6 +190,13 @@ final class AnalogPanelModel: ObservableObject {
         }.value
     }
 
+    func removeCECrackConfig(_ volume: URL) async -> Bool {
+        guard let installer else { return false }
+        return await Task.detached(priority: .userInitiated) {
+            installer.removeCECrackConfig(from: volume)
+        }.value
+    }
+
     func armFCCMarker() {
         setFCCArmedLocal(true)
         guard let installer else { return }
@@ -505,6 +512,13 @@ struct AnalogPanel: View {
                     }
                     .controlSize(.small)
                     .disabled(model.deviceToolsBusy)
+                    if let volume = model.removableVolumes().first {
+                        Button("移除 CE 覆盖（crackconfig）") {
+                            Task { _ = await model.removeCECrackConfig(volume) }
+                        }
+                        .controlSize(.small)
+                        .help("crackconfig 是 CE/EU 覆盖文件，会强制 CE；FCC 用户请移除它。")
+                    }
                     if let message = model.fccVolumeMessage {
                         Text(message).font(.caption2).foregroundStyle(.secondary)
                     }
