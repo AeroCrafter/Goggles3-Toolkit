@@ -1266,6 +1266,50 @@ int c_main(int argc, char **argv)
                             g_demod_inited = 0;
                             restore_digital_mode(fd);
                             render_canvas(0u, cur_freq, BAND_NAMES[cur_band], cur_ch, -110, cur_ant, 0u, ++frames, 0);
+                        } else if (starts_with(line, "source ")) {
+                            /* Host/UI-facing source switch:
+                             *   source analog  -> scan all channels, lock the best one,
+                             *                     then keep demodulating (stock-UI "Analog")
+                             *   source digital -> hand RF back to the stock digital link
+                             * Bare "analog"/"digital" are accepted as short forms. */
+                            int want_analog = starts_with(line + 7, "analog");
+                            int want_digital = starts_with(line + 7, "digital");
+                            if (!want_analog && starts_with(line, "source a")) want_analog = 1;
+                            if (!want_digital && starts_with(line, "source d")) want_digital = 1;
+                            if (want_digital) {
+                                cur_mode = 0;
+                                g_st_mode = 0; g_st_hsync = 0u; g_st_cvbs = 0;
+                                g_demod_inited = 0;
+                                restore_digital_mode(fd);
+                                render_canvas(0u, cur_freq, BAND_NAMES[cur_band], cur_ch, -110,
+                                              cur_ant, 0u, ++frames, 0);
+                            } else if (want_analog) {
+                                u32 bb = cur_band, bc = cur_ch > 0 ? cur_ch - 1u : 0u;
+                                out_str("SOURCE analog: scanning 47 channels...\n");
+                                run_live_scan(fd, 1, &bb, &bc, &cur_dbm);
+                                cur_band = bb; cur_ch = bc + 1u; cur_freq = BAND_FREQ[bb][bc];
+                                u32 nf = mhz_to_nf(cur_freq);
+                                if (nf) {
+                                    u32 tres[2] = {0};
+                                    s2_cmd(fd, CMD_SET_BW, 4u, 0, 0, 0, &rsp, &tres[0], 4u, 3000);
+                                    s2_cmd(fd, CMD_TUNE_5G, nf, 0, 0, 0, &rsp, tres, sizeof(tres), 3000);
+                                }
+                                cur_mode = 1;
+                                g_demod_inited = 0;
+                                g_st_mode = 1; g_st_freq = cur_freq;
+                                mset(g_psd_peak, 0, sizeof(g_psd_peak));
+                                char smsg[96], *sp = smsg;
+                                sp = buf_str(sp, "SOURCE analog locked freq=");
+                                sp = buf_u64(sp, cur_freq);
+                                sp = buf_str(sp, "MHz band=");
+                                sp = buf_str(sp, BAND_NAMES[cur_band]);
+                                sp = buf_str(sp, " ch=");
+                                sp = buf_u64(sp, cur_ch);
+                                sp = buf_str(sp, "\n");
+                                out_str(smsg);
+                                render_canvas(1u, cur_freq, BAND_NAMES[cur_band], cur_ch,
+                                              cur_dbm, cur_ant, 0u, ++frames, 0);
+                            }
                         } else if (starts_with(line, "search ")) {
                             int do_all = starts_with(line + 7, "all");
                             u32 bb = cur_band, bc = cur_ch > 0 ? cur_ch - 1u : 0u;

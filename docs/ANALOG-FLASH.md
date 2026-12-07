@@ -215,6 +215,26 @@ adb shell 'chmod 755 /data/local/tmp/s2_cvbs_selftest; setsid /data/local/tmp/s2
 证据：[docs/evidence/selftest/](evidence/selftest/)（`on-device-canvas.png` 是眼镜实际显示内容，
 `host-demod.png` 是 Mac 端同源验证）。这说明没有 VTX 时补的是"信号源"，而不是解码/显示链路缺东西。
 
+### 2.5 视频源切换（为原厂 UI「Analog 条目」做的前置能力）
+
+守护进程支持一条面向 UI/脚本的源切换命令（写入 `analog.cmd` 即可，UI mod 以后只需
+写这个文件；不需要重启守护进程、不需要重新 bringup）：
+
+```sh
+# 切到模拟：自动扫 47 个频道 -> 锁定最强的那个 -> 进入 FM-CVBS 解调并持续出画
+echo "source analog"  >> /data/local/tmp/odji/analog.cmd
+# 切回数字：把 5.8GHz 前端交还原厂数字链路（立刻可正常用 O4）
+echo "source digital" >> /data/local/tmp/odji/analog.cmd
+
+# 或者在 Mac 上一键切换（等价):
+tools/analog/g3_analog_flash.py --source analog
+tools/analog/g3_analog_flash.py --source digital
+```
+
+实测：`source analog` 日志 `SOURCE analog locked freq=5486MHz band=U ch=8`，状态切到
+`mode=1`；`source digital` 后状态回到 `mode=0`。这段就是"图传列表里选中 Analog / 选回 O4"
+要调用的底层动作，等原厂 UI 的列表控件定位完成（见 `docs/UI-INTEGRATION-PLAN.md`）后接上即可。
+
 ## 7. 固件 1600 兼容性备注
 
 - **可用**：SDR hook、RF 调谐/扫描/采集、`s2_sdr_daemon`、`display-hook`（找到并接管
@@ -223,9 +243,22 @@ adb shell 'chmod 755 /data/local/tmp/s2_cvbs_selftest; setsid /data/local/tmp/s2
   `input-guard`（`mprotect trampoline failed`，SELinux 限制）。替代入口是**长按 BACK > 1.2 s**
   （`mod_sdr_view.so` 直接读 `/dev/input/event0/3` 切换 `analog-on`）。开机后想从原厂 UI 进入，
   用这个长按手势即可；不要在 1600 上指望侧边栏出现 ODJI。
-- 后续可在 1600 上重新定位 `menu-inject` 的 EW vtable/GOT 偏移与 input-guard 的 hook 方案。
+- 2026-12-07 更新：`menu-inject` 已从“硬编码 0900 GOT 偏移”改为优先 `dlsym("__vmt_DuThemedControlsMainMenu")` /
+  `__vmt_DuThemedControlsMoreMenu`，在 1600 上能成功 patch 主/更多菜单 vtable；但自研 UI 进程运行在 `su` 域，
+  读不到 `/dev/input`，且直接 patch 类 vtable 会让 UI 进入 media_service 重试循环。该行目前**默认关闭**，
+  仅在手动 `touch /data/local/tmp/odji/menu-inject-on` 后启用，待定位 1600 的对象 vtable 与 stock 域启动方式后再开。
+- 实体 5D/BACK 的替代：App / `g3-analog --analog-on|--analog-off|--analog-tune` 通过 `analog.cmd` 控制，
+  已在 1600 上验证 `mode=1 freq=5865 link=1 hsync=100`。
 
-## 8. 尚未完成（下一轮）
+## 8. 眼镜工具箱与开机持久化
+
+- 新增 `tools/device/g3_device_tools.py` 与 App 面板：`--gps off/on`（GNSS 电源 keeper）、`--fcc on/off`
+  （microSD 根目录 `ham_cfg_support`）。GPS 关闭不碰 SDR；FCC 文件在重启后由原厂服务读取，和模拟刷写不冲突。
+- App 的「连接眼镜后自动安装」在 USB 出现时自动重跑一键安装；SDR 仍是易失方案，断电后需重新 bringup。
+- 开机独立自动安装需要把 S2 bringup 放进 boot 流程（候选：`/blackbox/upgrade/md_upgrade` SWARM 脚本、`/system` 
+  init wrapper）；涉及持久化写和变砖风险，尚未启用。
+
+## 9. 尚未完成（下一轮）
 
 1. 真实模拟 VTX 上电后的视频解码/显示验证（当前环境只有 Wi-Fi/O4 类宽带信号，多次 IQ 抓取幅度仅
    ADC 噪声级，`signal_db` 的强值来自瞬时 Wi-Fi 突发）。

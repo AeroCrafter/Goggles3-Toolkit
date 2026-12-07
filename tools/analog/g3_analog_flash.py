@@ -282,7 +282,7 @@ def deploy_payload() -> None:
     # analog menu is opened on demand (long-press BACK > 1.2 s on fw 1600).
     adb_shell(f"rm -f {DEV_ODJI}/analog-on {DEV_ODJI}/overlay-on {DEV_ODJI}/analog.cmd")
     # The loader only filters by enabled markers when the gate directory exists.
-    adb_shell(f"rmdir {DEV_ODJI}/enabled 2>/dev/null; touch {DEV_ODJI}/menu-inject-on")
+    adb_shell(f"rmdir {DEV_ODJI}/enabled 2>/dev/null; rm -f {DEV_ODJI}/menu-inject-on  # opt-in until fw1600 sidebar is verified")
 
 
 def run_bringup() -> bool:
@@ -409,6 +409,34 @@ def build_payload() -> int:
     return subprocess.call(["bash", str(script)])
 
 
+def parse_status(text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+def switch_source(kind: str) -> int:
+    """Drive the daemon's source switch (same command the stock-UI hook will use)."""
+    devs = adb_devices()
+    if not any("e3t_zv902" in d for d in devs):
+        print("DJI Goggles 3 not in ADB mode — connect/power it and run the installer first.")
+        return 1
+    adb_shell(f"echo 'source {kind}' >> {DEV_ODJI}/analog.cmd")
+    want = "1" if kind == "analog" else "0"
+    for _ in range(25):
+        time.sleep(0.7)
+        st = parse_status(adb_shell(f"cat {DEV_ODJI}/analog.status 2>/dev/null"))
+        if st.get("mode") == want:
+            print(f"source {kind}: mode={st.get('mode')} freq={st.get('freq_mhz')}MHz "
+                  f"signal={st.get('signal_db')}dBm cvbs={st.get('cvbs')}")
+            return 0
+    print(f"source {kind}: daemon did not switch in time (is s2_sdr_daemon running?)")
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="One-command analog SDR installer for DJI Goggles 3")
     ap.add_argument("--duml-only", action="store_true", help="only enable ADB via DUML")
@@ -416,8 +444,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--status", action="store_true", help="print live device/daemon status")
     ap.add_argument("--restore", action="store_true", help="stop SDR daemon and restore stock UI")
     ap.add_argument("--build", action="store_true", help="rebuild device payload from vendored sources")
+    ap.add_argument("--source", choices=["analog", "digital"], default=None,
+                    help="switch the goggles video source (analog: scan+lock best channel and demodulate; "
+                         "digital: hand RF back to the stock link)")
     args = ap.parse_args(argv)
 
+    if args.source:
+        return switch_source(args.source)
     if args.status:
         return status()
     if args.restore:
