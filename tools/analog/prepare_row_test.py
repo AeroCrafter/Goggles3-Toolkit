@@ -24,7 +24,7 @@ ODJI = "/data/local/tmp/odji"
 ADB = "adb"
 INJ = "/data/local/tmp/g3inject"
 LOADER = f"{ODJI}/libodji_loader.so"
-MODS = ["mod_analog_overlay.so", "mod_screencap.so", "mod_analog_switch.so", "mod_actprobe.so"]
+MODS = ["mod_analog_overlay.so", "mod_screencap.so", "mod_analog_row.so", "mod_actprobe.so"]
 
 
 def sh(cmd: str, timeout: float = 120) -> str:
@@ -76,7 +76,7 @@ def main() -> int:
             print("push failed:", m)
             return 4
     sh(f"chmod 644 {ODJI}/mods/*.so")
-    sh(f"rm -f {ODJI}/analog-switch.log {ODJI}/actprobe.log {ODJI}/ds-ptr {ODJI}/capset-on {ODJI}/sniff-on")
+    sh(f"rm -f {ODJI}/analog-row.log {ODJI}/actprobe.log {ODJI}/ds-ptr {ODJI}/capset-on {ODJI}/sniff-on")
 
     # restart the stock UI; init respawns it and the watchdog re-injects mods
     old = ui_pid()

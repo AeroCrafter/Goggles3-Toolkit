@@ -100,7 +100,8 @@ else
         "mods/capwatch/capwatch.c:mod_capwatch.so:-I$MODS_SRC" \
         "mods/mute2/mute2.c:mod_mute2.so:-I$MODS_SRC" \
         "mods/dsscan/dsscan.c:mod_dsscan.so:-I$MODS_SRC" \
-        "mods/actprobe/actprobe.c:mod_actprobe.so:-I$MODS_SRC"; do
+        "mods/actprobe/actprobe.c:mod_actprobe.so:-I$MODS_SRC" \
+        "mods/analog-row/analog_row.c:mod_analog_row.so:-I$MODS_SRC"; do
         src="${spec%%:*}"; rest="${spec#*:}"; out="${rest%%:*}"; extra="${rest#*:}"
         "$CC" -O2 -Wall -Wextra -fPIC -fvisibility=hidden $extra -shared \
             -o "$PRE/$out" "$MODS_SRC/$src"
