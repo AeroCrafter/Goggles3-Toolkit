@@ -20,6 +20,8 @@ ST=$ODJI/analog.status
 RESCAN_EVERY=60     # seconds between rescans while no lock
 lost=0
 last_rescan=0
+cvbs_streak=0
+off_streak=0
 
 log() { echo "$(date '+%H:%M:%S') $1" >> "$LOG"; }
 
@@ -32,13 +34,21 @@ while true; do
     mode=$(grep '^mode=' "$ST" 2>/dev/null | head -1 | cut -d= -f2)
     now=$(date +%s)
     if [ "$cvbs" = "1" ] && [ "$lock" = "1" ]; then
-        if [ ! -f "$ON" ]; then
-            : > "$ON"
-            log "cvbs locked -> analog-on"
-        fi
+        cvbs_streak=$((cvbs_streak + 1))
+        off_streak=0
         lost=0
+        # the demod flag can flicker on noise: require a sustained lock
+        if [ $cvbs_streak -ge 3 ] && [ ! -f "$ON" ]; then
+            : > "$ON"
+            log "cvbs locked (${cvbs_streak}s) -> analog-on"
+        fi
     else
-        [ -f "$ON" ] && { rm -f "$ON"; log "no cvbs lock -> analog-off"; }
+        cvbs_streak=0
+        off_streak=$((off_streak + 1))
+        if [ -f "$ON" ] && [ $off_streak -ge 6 ]; then
+            rm -f "$ON"
+            log "cvbs lost (${off_streak}s) -> analog-off"
+        fi
         lost=$((lost + 1))
         if [ $lost -ge 6 ] && [ $((now - last_rescan)) -ge $RESCAN_EVERY ]; then
             echo "source analog" >> "$CMD"
