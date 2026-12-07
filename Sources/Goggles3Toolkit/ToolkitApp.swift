@@ -38,6 +38,7 @@ final class ToolkitDelegate: NSObject, NSApplicationDelegate {
 
 private struct ToolkitView: View {
     let model: PreviewModel
+    @StateObject private var analog = AnalogPanelModel()
     @State private var fullScreen = false
 
     private let accent = Color(red: 0.34, green: 0.83, blue: 0.73)
@@ -155,6 +156,8 @@ private struct ToolkitView: View {
                 }
                 Divider()
                 recordingControls
+                Divider()
+                AnalogPanel(model: analog)
                 Divider()
                 VStack(alignment: .leading, spacing: 10) {
                     Text("眼镜设置").font(.headline)

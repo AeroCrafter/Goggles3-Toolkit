@@ -59,6 +59,23 @@ recon/venv/bin/python tools/analog/g3_analog_flash.py --duml-only
   mods loaded in dji_glasses: 5/5
 ```
 
+### 2.1 App 内一键安装（推荐）
+
+`bash scripts/build-app.sh` 生成的 `dist/Goggles3 Toolkit.app` 已经内置整条流水线：载荷、`adb`、
+原生 DUML 开启器都在 `Contents/Resources/analog/` 里，不需要另外安装依赖：
+
+![App 的模拟接收面板](evidence/app-analog-panel.png)
+
+侧边栏 **模拟接收（内部 SDR）** 面板：
+
+- 实时显示：ADB/root、固件版本、SDR 守护进程、link/信号/帧数、UI 模组加载数、最近扫描命中；
+- **一键安装模拟接收**：自动完成「（必要时）DUML 开 ADB → 部署 → Sparrow2 可逆刷入 → 守护进程 → UI 注入 → 扫描」；
+- **恢复原厂**：停守护进程并把 `dji_glasses` 换回原厂实例；
+- **安装日志** 折叠面板可看完整过程。
+
+App 需要系统 Python 3.8+（macOS 自带 `/usr/bin/python3` 即可，仅一次性 bringup 脚本使用；DUML
+开启器与载荷部署都是原生实现/内置二进制）。
+
 眼镜端操作：
 
 - 长按 **BACK > 1.2 s** 打开模拟菜单（fw 1600 上侧边栏注入暂不生效，见 §7）；
@@ -120,6 +137,8 @@ Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
   - `libodji_loader.so` + `mod_*.so`（NDK r27c, API 28, aarch64）
 - 重新构建：`bash scripts/build-analog-payload.sh`
   （需要 Apple clang、Rust 自带 `rust-lld`、`NDK=/path/to/android-ndk-r27c`；无 NDK 时保留已有 prebuilt 模组。）
+- App 内还内置了 **Android platform-tools `adb`**（Apache 2.0，见 `Contents/Resources/analog/adb-NOTICE.txt`）
+  与原生 DUML 开启器 `g3-duml-adb`（本仓库 C 实现，只有 DUML v1 帧 + `07/60..6f` 扫描）。
 - 安全范围：只读/接收链路；Sparrow2 hook 硬阻断 TXDFE 与 CP/TX release 寄存器，不能发射。
   不写 `/system`、不写分区、不碰 OTP/RPMB。
 
@@ -145,7 +164,9 @@ Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
 
 ## 8. 尚未完成（下一轮）
 
-1. 真实模拟 VTX 上电后的视频解码/显示验证（当前环境只有 Wi-Fi/O4 类宽带信号）。
-2. 冷启动路径复测：断电重启后，`g3_analog_flash.py` 应从纯原厂状态一次跑通（DUML → ADB → bringup）。
-3. 把上述流水线接进 Mac App 的「一键安装模拟接收」按钮（Swift GUI，内置载荷、无需命令行走廊）。
-4. 在 App 里加入状态面板（ADB/root、SDR PING、频道扫描、VTX 锁定）与一键还原。
+1. 真实模拟 VTX 上电后的视频解码/显示验证（当前环境只有 Wi-Fi/O4 类宽带信号，多次 IQ 抓取幅度仅
+   ADC 噪声级，`signal_db` 的强值来自瞬时 Wi-Fi 突发）。
+2. 冷启动路径复测：`adb reboot` / `sys.powerctl` 被 SELinux 拒绝，需要手动给眼镜断电重启一次，
+   然后从纯原厂状态跑 `tools/analog/g3_analog_flash.py` 或 App 按钮，验证 DUML→ADB→bringup 一次通。
+3. fw 1600 的 `menu-inject`（侧边栏 ODJI 行）与 `input-guard`（按键接管）偏移适配；当前用 BACK 长按替代。
+4. App 内加「插上眼镜自动安装」菜单栏常驻模式（对应 OpenDJI `field_daemon.py` 的思路，纯 Mac 侧实现）。

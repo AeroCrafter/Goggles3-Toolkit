@@ -32,12 +32,18 @@ Cortex-M7 AP 上运行自研 hook，在 E3T Linux 上运行 FM-CVBS 解码守护
 
 全部改动是**易失的**（AP ITCM/SHARERAM，不写分区），眼镜断电重启即恢复原厂数字链路与原厂 UI。
 
+**推荐用 App**：打开 `dist/Goggles3 Toolkit.app`，侧边栏「模拟接收（内部 SDR）」面板会显示眼镜
+状态，点 **一键安装模拟接收** 即可（载荷、`adb`、DUML 开启器都已打包进 App）；点 **恢复原厂**
+可随时回到原厂 UI。App 只要求系统自带 Python 3 用于一次性 bringup 脚本。
+
+命令行方式（等价、便于调试）：
+
 ```sh
-brew install android-platform-tools libusb
-python3 -m pip install pyusb pillow
 recon/venv/bin/python tools/analog/g3_analog_flash.py        # 一键：ADB -> bringup -> 守护进程 -> UI 模组
 recon/venv/bin/python tools/analog/g3_analog_flash.py --status
 ```
+
+App 面板与真机验证截图见 [docs/ANALOG-FLASH.md](docs/ANALOG-FLASH.md)。
 
 眼镜端：长按 **BACK > 1.2 s**（或点侧边栏 **ODJI**）打开模拟菜单，`DIGITAL ↔ ANALOG` 切换、
 选频道/搜索；模拟 VTX 上电后即可出画面。恢复：`adb shell 'pkill -x s2_sdr_daemon; setprop ctl.start dji_glasses'`

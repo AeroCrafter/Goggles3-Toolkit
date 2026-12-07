@@ -19,9 +19,47 @@ bash scripts/build-decoder.sh "$app/Contents/MacOS/g3-video-decoder" "$app/Conte
 install -m 644 Packaging/Info.plist "$app/Contents/Info.plist"
 install -m 644 ThirdParty/Goggle3LiveView.LICENSE "$app/Contents/Resources/Goggle3LiveView.LICENSE"
 
+# --- G3 internal-SDR analog payload (vendored MIT OpenDJI + native DUML helper) ---
+analog="$app/Contents/Resources/analog"
+mkdir -p "$analog/sdr" "$analog/prebuilt" "$analog/themes"
+install -m 755 "$bin/g3-duml-adb" "$analog/g3-duml-adb"
+install -m 755 ThirdParty/OpenDJI/prebuilt/die_probe "$analog/prebuilt/die_probe"
+install -m 755 ThirdParty/OpenDJI/prebuilt/s2_usb3_ctl "$analog/prebuilt/s2_usb3_ctl"
+install -m 755 ThirdParty/OpenDJI/prebuilt/s2_sdr_daemon "$analog/prebuilt/s2_sdr_daemon"
+install -m 644 ThirdParty/OpenDJI/prebuilt/libodji_loader.so "$analog/prebuilt/"
+install -m 644 ThirdParty/OpenDJI/prebuilt/mod_*.so "$analog/prebuilt/"
+install -m 644 ThirdParty/OpenDJI/prebuilt/s2_ap_hook_g3.bin "$analog/prebuilt/"
+install -m 644 ThirdParty/OpenDJI/sdr/s2_ap_bringup.py "$analog/sdr/"
+install -m 644 ThirdParty/OpenDJI/sdr/sparrow2_lk_dump.py "$analog/sdr/"
+install -m 644 ThirdParty/OpenDJI/prebuilt/s2_ap_hook_g3.bin "$analog/sdr/"
+install -m 755 ThirdParty/OpenDJI/prebuilt/s2_usb3_ctl "$analog/sdr/"
+cp -R ThirdParty/OpenDJI/mods/mods/analog-menu/themes/. "$analog/themes/"
+install -m 644 ThirdParty/OpenDJI/LICENSE "$analog/OpenDJI-LICENSE"
+install -m 644 ThirdParty/OpenDJI/VENDOR-NOTES.md "$analog/OpenDJI-VENDOR-NOTES.md"
+adb_src="$(command -v adb || true)"
+if [[ -z "$adb_src" ]]; then
+    for candidate in /opt/homebrew/bin/adb /usr/local/bin/adb "$HOME/Library/Android/sdk/platform-tools/adb"; do
+        if [[ -x "$candidate" ]]; then adb_src="$candidate"; break; fi
+    done
+fi
+if [[ -n "$adb_src" ]]; then
+    adb_real="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$adb_src")"
+    if lipo -thin arm64 "$adb_real" -output "$analog/adb" 2>/dev/null; then :; else
+        install -m 755 "$adb_real" "$analog/adb"
+    fi
+    chmod 755 "$analog/adb"
+    if [[ -f "$(dirname "$adb_real")/NOTICE.txt" ]]; then
+        install -m 644 "$(dirname "$adb_real")/NOTICE.txt" "$analog/adb-NOTICE.txt"
+    fi
+else
+    echo "warning: adb not found; the analog installer will report missing resources" >&2
+fi
+
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - "$app/Contents/MacOS/g3-usb-receiver"
 codesign --force --sign - "$app/Contents/MacOS/g3-video-decoder"
+codesign --force --sign - "$analog/g3-duml-adb"
+[[ -f "$analog/adb" ]] && codesign --force --sign - "$analog/adb"
 codesign --force --sign - "$app"
 codesign --verify --strict --deep "$app"
 
