@@ -77,3 +77,38 @@ adb shell 'getenforce'
 adb shell 'setprop dji.glasses_service 1'
 tools/device/selinux_permissive.py --restore
 ```
+
+## Live test (2026-12-08, device permissive)
+
+- `selinux_permissive.py --dry-run` found exactly one candidate at
+  `0x17b6648`; the 32-bit word was `0x01000000`, i.e. the device was already
+  **permissive** (the user/previous run had switched it).  No `/dev/mem` write
+  was needed.
+- `odji_inject.sh` is running (`pid 2830`), and its manual
+  `dji_glasses -g -f` child (`pid 2918`) has `display-hook.state pushes=7`.
+  So the permissive manual stock UI **does initialise display/DSP** and pushes
+  frames.
+- `sendevent /dev/input/event0 1 158 1` + SYN + release triggered a new UI
+  frame (`pushes` changed).  This is the correct control path for the stock
+  EW UI: the app must send **Linux evdev key codes via `sendevent`**, not
+  Android `input keyevent/tap` (which goes through the Android InputManager and
+  does not reach `MxUserInput`).  `key.cmd` remains for the custom UI only.
+- `getevent -pl` shows `event2` is the `ext_key` keyboard; `event0/1` are the
+  goggles controls.  `sendevent` on `event0` requires root+permissive (both
+  true here).  Map for the app buttons: BACK=158, ENTER=28, UP=103, DOWN=108,
+  LEFT=105, RIGHT=106 (Linux codes; verify against event0/1).
+- `capture-on` from `display-hook` only captured a **519 KB window** of the
+  push buffer (plane 5) and the image is noise, not the visible frame.  The
+  proper stock-UI capture stays the natartos `fb_shared`/display-engine path;
+  physical eyes are the current verification.
+
+## App integration update
+
+- `RemoteInputModel` should emit `sendevent /dev/input/event0 ...` (Linux
+  codes above) for stock-UI control; keep the `key.cmd` writer for the custom
+  UI.  `tap` has no direct evdev equivalent on this UI; map click targets to
+  5D/ENTER navigation or skip it.
+- The App's "原厂 UI 注入" should: permissive check → `odji_inject.sh` →
+  set flags (`analog-switch-on`, optional `analog-on`) → remote input via
+  `sendevent`.  Restore: kill the inject loop, `setprop dji.glasses_service 1`,
+  optionally `selinux_permissive.py --restore` / power-cycle.
