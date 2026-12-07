@@ -17,6 +17,8 @@ final class AnalogPanelModel: ObservableObject {
     @Published var analogChannel = 1
     @Published var analogFreq = 5865
     @Published var fccVolumeMessage: String?
+    @Published var showFCCWizard = false
+    @Published var fccArmedLocal = UserDefaults.standard.bool(forKey: "g3.fcc.armed")
     /// Auto-install whenever the goggles show up on USB (persisted in UserDefaults).
     @Published var autoInstall: Bool {
         didSet { UserDefaults.standard.set(autoInstall, forKey: Self.autoKey) }
@@ -121,26 +123,62 @@ final class AnalogPanelModel: ObservableObject {
     }
     func scanAnalog() { runDeviceTool("扫描模拟频道") { $0.searchAnalogChannels() } }
     func setCountryCodeUS() { runDeviceTool("设置 FCC 国家码 US") { $0.setCountryCodeUS() } }
-    func markFCC(_ on: Bool) { runDeviceTool(on ? "记录 FCC 已启用" : "记录 FCC 已关闭") { $0.setFCCMarker(on) } }
+    func markFCC(_ on: Bool) {
+        setFCCArmedLocal(on)
+        runDeviceTool(on ? "记录 FCC 已启用" : "记录 FCC 已关闭") { $0.setFCCMarker(on) }
+    }
     func sendKey(_ key: String) { runDeviceTool("按键 \(key)") { $0.sendKey(key) } }
 
-    /// The goggles' SD is not writable from our SELinux domain, so offer the
-    /// remove-card-and-write-on-the-Mac path as the reliable FCC install.
-    func chooseFCCVolume(write: Bool) {
+    /// The goggles' SD is not writable from our SELinux domain, so the
+    /// reliable path is a guided remove-card/write-on-Mac flow.
+    func openFCCWizard() { showFCCWizard = true }
+
+    /// Removable volumes currently mounted on the Mac (SD card readers etc.).
+    func removableVolumes() -> [URL] {
+        let keys: [URLResourceKey] = [.volumeNameKey, .volumeIsRemovableKey,
+                                      .volumeIsInternalKey, .volumeIsBrowsableKey]
+        let urls = FileManager.default.mountedVolumeURLs(
+            includingResourceValuesForKeys: keys, options: []) ?? []
+        return urls.filter { url in
+            guard url.path != "/", url.lastPathComponent != "Macintosh HD" else { return false }
+            let rv = try? url.resourceValues(forKeys: Set(keys))
+            return rv?.volumeIsRemovable == true || rv?.volumeIsInternal == false
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    func writeFCC(to volume: URL) async -> Bool {
+        guard let installer else { return false }
+        let ok = await Task.detached(priority: .userInitiated) {
+            installer.writeFCCFile(to: volume)
+        }.value
+        if ok { setFCCArmedLocal(true) }
+        refreshStatus()
+        return ok
+    }
+
+    func setFCCArmedLocal(_ on: Bool) {
+        fccArmedLocal = on
+        UserDefaults.standard.set(on, forKey: "g3.fcc.armed")
+    }
+
+    func ejectVolume(_ volume: URL) async -> Bool {
+        await Task.detached(priority: .userInitiated) { () -> Bool in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil")
+            p.arguments = ["eject", volume.path]
+            let pipe = Pipe()
+            p.standardOutput = pipe
+            p.standardError = pipe
+            do { try p.run() } catch { return false }
+            p.waitUntilExit()
+            return p.terminationStatus == 0
+        }.value
+    }
+
+    func armFCCMarker() {
+        setFCCArmedLocal(true)
         guard let installer else { return }
-        let panel = NSOpenPanel()
-        panel.title = write ? "选择 microSD 卡根目录（写入 FCC）" : "选择 microSD 卡根目录（移除 FCC）"
-        panel.prompt = write ? "写入" : "移除"
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = URL(fileURLWithPath: "/Volumes", isDirectory: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let ok = write ? installer.writeFCCFile(to: url) : installer.removeFCCFile(from: url)
-        fccVolumeMessage = ok
-            ? (write ? "已写入，插回眼镜后断电重启。" : "已移除。")
-            : "操作失败，请看日志。"
+        Task.detached(priority: .utility) { _ = installer.setFCCMarker(true) }
     }
 
     func install() {
@@ -285,8 +323,8 @@ struct AnalogPanel: View {
                 Label("眼镜工具箱", systemImage: "wrench.and.screwdriver")
                     .font(.headline)
                 if model.status.adbPresent {
-                    row("FCC/HAM \(model.deviceStatus.fccPresent ? "已启用（SD 文件；重启保持）" : "未启用")",
-                        ok: model.deviceStatus.fccPresent)
+                    row("FCC/HAM \((model.deviceStatus.fccPresent || model.fccArmedLocal) ? "已启用（SD 文件；重启保持）" : "未启用")",
+                        ok: model.deviceStatus.fccPresent || model.fccArmedLocal)
                     row("GPS \(model.deviceStatus.gpsOff ? "已关闭（GNSS 无定位）" : "开启")",
                         ok: !model.deviceStatus.gpsOff)
                     if let root = model.deviceStatus.fccRoots.first {
@@ -315,8 +353,8 @@ struct AnalogPanel: View {
                     .controlSize(.small)
                     .disabled(model.deviceToolsBusy)
                     HStack(spacing: 8) {
-                        Button("写入 FCC（SD 卡插 Mac）") { model.chooseFCCVolume(write: true) }
-                        Button("移除") { model.chooseFCCVolume(write: false) }
+                        Button("FCC 写入向导（SD 卡插 Mac）") { model.openFCCWizard() }
+                            .buttonStyle(.borderedProminent)
                     }
                     .controlSize(.small)
                     if let message = model.fccVolumeMessage {
@@ -358,6 +396,9 @@ struct AnalogPanel: View {
                     .font(.callout)
                 }
             }
+        }
+        .sheet(isPresented: $model.showFCCWizard) {
+            FCCWizardView(model: model)
         }
     }
 
