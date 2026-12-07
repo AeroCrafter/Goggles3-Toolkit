@@ -1,0 +1,13 @@
+﻿=== step 3 (Virtual Flight OPEN): --experimental-bridge --bridge-probe --no-update-check ===
+Shramko Goggles Link 1.3.2. Works with DJI Goggles 3.
+It uses the goggles' service mode until power-off; close the program and they return to the DJI screen by themselves.
+Free and open source (AGPL-3.0), not affiliated with DJI, provided as is; you use it at your own risk.
+How it works and what to know: https://drony-bydgoszcz.flyreelstudio.eu/en/dji-goggles/safety/
+Once a day this program asks GitHub whether a newer version exists. Nothing about you or your goggles is sent.
+To switch this off, start it with --no-update-check.
+
+Experimental: DJI Goggles 2 / Goggles Integra path (--experimental-bridge). The goggles keep their firmware;
+  this program sends them only the Virtual Flight handshake and the picture. No head tracking on this path.
+Identity probe: reply "E3T ZV900 AC Jun  5 2026|10:33:04"
+Identity probe: DJI Goggles 2: this path would stream to it. Only the identity request was sent.
+exit=0

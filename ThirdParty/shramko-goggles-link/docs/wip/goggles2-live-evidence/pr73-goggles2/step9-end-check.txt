@@ -1,0 +1,4 @@
+=== step 9: end check without the program ===
+DJI Assistant 2 closed, goggles unplugged for 10 s and plugged back, normal menu and More > DJI Virtual Flight opened by the owner.
+Owner's answer: "yes, as before".
+Driver on MI_04 after the session: libusb0_device 5.0.0.7 (unchanged, see 00-setup.txt and the selfcheck of step 1).

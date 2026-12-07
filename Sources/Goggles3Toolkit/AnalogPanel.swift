@@ -36,9 +36,6 @@ final class AnalogPanelModel: ObservableObject {
     private var installer: AnalogInstaller?
     private var timer: Timer?
     private var pollInFlight = false
-    private var reverseTimer: Timer?
-    private var reverseInFlight = false
-    private var reverseSeq: UInt32 = 0
 
     init() {
         autoInstall = UserDefaults.standard.bool(forKey: Self.autoKey)
@@ -282,7 +279,7 @@ final class AnalogPanelModel: ObservableObject {
     private func startReverseCast() {
         guard let installer else { return }
         guard status.adbPresent else {
-            reverseMessage = "需要先开启 ADB / 安装模拟接收。"
+            reverseMessage = "需要先开启 ADB。反向投屏使用 Shramko Goggles Link 管线（permissive + USB H.264）。"
             return
         }
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
@@ -290,68 +287,31 @@ final class AnalogPanelModel: ObservableObject {
             return
         }
         reverseMessage = nil
-        reverseFrames = 0
         reverseActive = true
-        Task.detached(priority: .userInitiated) { _ = installer.setReverseCast(true) }
-        reverseTimer?.invalidate()
-        reverseTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.captureReverseFrame() }
+        reverseFrames = 0
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let err = installer.startShramkoReverseCast(source: "desktop")
+            await MainActor.run {
+                guard let self else { return }
+                if let err {
+                    self.reverseMessage = err
+                    self.reverseActive = false
+                } else {
+                    self.reverseMessage = "Shramko 管线已启动（~100 fps / 1080p）。停止时会恢复原厂 UI。"
+                }
+            }
         }
     }
 
     private func stopReverseCast() {
-        reverseTimer?.invalidate()
-        reverseTimer = nil
         reverseActive = false
         guard let installer else { return }
-        Task.detached(priority: .userInitiated) { _ = installer.setReverseCast(false) }
-    }
-
-    private func captureReverseFrame() {
-        guard reverseActive, !reverseInFlight,
-              let image = CGDisplayCreateImage(CGMainDisplayID()),
-              let installer else { return }
-        reverseInFlight = true
-        let seq = reverseSeq
-        reverseSeq &+= 1
-        guard let data = Self.reverseFrame(from: image, seq: seq) else {
-            reverseInFlight = false
-            return
-        }
         Task.detached(priority: .userInitiated) {
-            let ok = installer.pushReverseFrame(data)
+            installer.stopShramkoReverseCast()
             await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.reverseInFlight = false
-                if ok { self.reverseFrames += 1 }
+                self?.reverseMessage = "反向投屏已停止，眼镜恢复原厂 UI。"
+                self?.reverseFrames = 0
             }
-        }
-    }
-
-    private static func reverseFrame(from image: CGImage, seq: UInt32) -> Data? {
-        let w = 640, h = 360, bytesPerRow = w * 4
-        var pixels = [UInt8](repeating: 0, count: bytesPerRow * h)
-        let space = CGColorSpaceCreateDeviceRGB()
-        let info = CGBitmapInfo.byteOrder32Little.rawValue
-            | CGImageAlphaInfo.premultipliedFirst.rawValue
-        return pixels.withUnsafeMutableBytes { raw -> Data? in
-            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h,
-                                      bitsPerComponent: 8, bytesPerRow: bytesPerRow,
-                                      space: space, bitmapInfo: info) else { return nil }
-            ctx.interpolationQuality = .medium
-            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-            var data = Data(capacity: 64 + raw.count)
-            func put(_ v: UInt32) {
-                var x = v.littleEndian
-                withUnsafeBytes(of: &x) { data.append(contentsOf: $0) }
-            }
-            put(0x43564552) // "REVC"
-            put(UInt32(w))
-            put(UInt32(h))
-            put(seq)
-            data.append(contentsOf: [UInt8](repeating: 0, count: 48))
-            data.append(contentsOf: raw.bindMemory(to: UInt8.self))
-            return data
         }
     }
 

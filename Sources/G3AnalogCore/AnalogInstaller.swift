@@ -82,6 +82,8 @@ public final class AnalogInstaller: @unchecked Sendable {
     private var sdrURL: URL { resources.appendingPathComponent("sdr", isDirectory: true) }
     private var prebuiltURL: URL { resources.appendingPathComponent("prebuilt", isDirectory: true) }
     private var deviceURL: URL { resources.appendingPathComponent("device", isDirectory: true) }
+    private var shramkoURL: URL { resources.appendingPathComponent("shramko", isDirectory: true) }
+    private var reverseProcess: Process?
 
     // MARK: - Process helpers
 
@@ -562,6 +564,73 @@ public final class AnalogInstaller: @unchecked Sendable {
     }
 
     // MARK: - Reverse cast (Mac -> goggles over USB)
+
+    // MARK: - Reverse cast via Shramko Goggles Link (verified ~100 fps on fw1600)
+
+    /// Start the Shramko pipeline (Mac screen -> USB H.264 -> goggles receiver).
+    /// Returns nil on success, or a human-readable error.
+    public func startShramkoReverseCast(source: String = "desktop") -> String? {
+        let script = shramkoURL.appendingPathComponent("mac/goggles_link_mac.py")
+        guard FileManager.default.fileExists(atPath: script.path) else {
+            return "缺少 shramko 反向投屏资源（Resources/shramko）"
+        }
+        let venv = shramkoURL.appendingPathComponent(".venv/bin/python")
+        let python = FileManager.default.isExecutableFile(atPath: venv.path)
+            ? venv : (pythonExecutable() ?? venv)
+        guard FileManager.default.isExecutableFile(atPath: python.path) else {
+            return "缺少 Python/pyusb 环境，请先运行 ThirdParty/shramko-goggles-link/mac/setup.sh"
+        }
+        stopShramkoReverseCast()
+        let process = Process()
+        process.executableURL = python
+        process.arguments = [script.path, "--source", source]
+        process.currentDirectoryURL = shramkoURL
+        process.environment = {
+            var env = ProcessInfo.processInfo.environment
+            env["PYTHONUNBUFFERED"] = "1"
+            var paths = [shramkoURL.path]
+            if let existing = env["PATH"], !existing.isEmpty { paths.append(existing) }
+            env["PATH"] = paths.joined(separator: ":")
+            return env
+        }()
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        pipe.fileHandleForReading.readabilityHandler = { fh in
+            let data = fh.availableData
+            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return }
+            for line in text.split(separator: "\n") { self.log("[反投] " + line) }
+        }
+        do { try process.run() } catch {
+            return "无法启动反向投屏：\(error.localizedDescription)"
+        }
+        reverseProcess = process
+        log("反向投屏已启动（Shramko pipeline，source=\(source)）。")
+        return nil
+    }
+
+    public func stopShramkoReverseCast() {
+        if let p = reverseProcess, p.isRunning {
+            p.interrupt()
+            p.terminate()
+        }
+        reverseProcess = nil
+        // Ask the receiver for its checked cleanup (restores stock UI / SELinux).
+        let script = shramkoURL.appendingPathComponent("mac/goggles_link_mac.py")
+        let venv = shramkoURL.appendingPathComponent(".venv/bin/python")
+        guard FileManager.default.fileExists(atPath: script.path) else { return }
+        let python = FileManager.default.isExecutableFile(atPath: venv.path)
+            ? venv : (pythonExecutable() ?? venv)
+        guard FileManager.default.isExecutableFile(atPath: python.path) else { return }
+        let p = Process()
+        p.executableURL = python
+        p.arguments = [script.path, "--stop-receiver"]
+        p.currentDirectoryURL = shramkoURL
+        p.standardOutput = Pipe(); p.standardError = Pipe()
+        try? p.run()
+        p.waitUntilExit()
+        log("反向投屏已停止（--stop-receiver rc=\(p.terminationStatus)）。")
+    }
 
     /// Enable/disable the USB reverse-cast overlay.  It suppresses the SDR
     /// overlay (`sdr-view-off`) and the ODJI menu (`analog-on`) so the Mac

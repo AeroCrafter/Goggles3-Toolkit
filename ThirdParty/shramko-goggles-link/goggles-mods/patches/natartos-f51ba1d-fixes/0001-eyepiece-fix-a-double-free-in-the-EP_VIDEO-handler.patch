@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: TNO <95405751+TN000@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 12:05:45 +0100
+Subject: [PATCH] eyepiece: fix a double free in the EP_VIDEO handler
+
+An EP_VIDEO message was freed in the handler and again by the free(p)
+after the switch when video is off, or when it holds no access unit
+(len <= sizeof(ep_video_t)). Video is off with -V, and also when the
+bridge cannot open fb_shared: it falls back to head tracking only,
+while the PC side keeps sending video, so then every EP_VIDEO is freed
+twice. The handler now only breaks; the one free after the switch
+releases the message.
+
+Found by fuzzing the bridge in the goggles simulator under
+AddressSanitizer: EP_VIDEO with a payload of 0, 5 or 12 bytes is a
+double free in f51ba1d, and so is a normal stream to a bridge without
+fb_shared. The low-latency patch set (0004) has the same fix inside its
+zero-copy receive; this commit is the fix alone, for the receiver that
+ships today.
+
+Signed-off-by: TNO <95405751+TN000@users.noreply.github.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ mods/eyepiece/bridge/eyepiece_bridge.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/mods/eyepiece/bridge/eyepiece_bridge.c b/mods/eyepiece/bridge/eyepiece_bridge.c
+index 64f4c2f..90fe2fb 100644
+--- a/mods/eyepiece/bridge/eyepiece_bridge.c
++++ b/mods/eyepiece/bridge/eyepiece_bridge.c
+@@ -503,7 +503,7 @@ static void serve_client(int fd) {
+         if (h.len && read_all(fd, p, h.len) < 0) { free(p); break; }
+         switch (h.type) {
+         case EP_VIDEO: {
+-            if (h.len <= sizeof(ep_video_t) || !opt_video) { free(p); break; }
++            if (h.len <= sizeof(ep_video_t) || !opt_video) break;   /* freed after the switch */
+             ep_video_t v;
+             memcpy(&v, p, sizeof(v));
+             uint32_t n = h.len - (uint32_t)sizeof(v);

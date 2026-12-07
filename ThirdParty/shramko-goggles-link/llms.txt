@@ -1,0 +1,35 @@
+# Shramko Goggles Link
+
+> Free, open-source (AGPL-3.0) Windows tool by Andrii Shramko that mirrors a PC screen or FPV simulator into DJI Goggles 3 over the USB cable, with head tracking (1080p, ~100 fps). No HDMI input and no capture card: the screen is hardware-encoded to H.264 on an NVIDIA GPU (NVENC) and sent over USB to a receiver running in the goggles. Since 1.6.0 a double-click opens a program window. 1.6.3 adds head look in the simulator on Goggles 3 (the simulator turns its view with the goggles; Goggles 3 only, none on Integra or Goggles 2) and, on the Goggles 2 / Integra path, a clear one-line message on a PC without an NVIDIA or AMD video card. 1.6.2 fixed a double free in the Goggles 3 receiver and adds an optional, off-by-default "Switch to 1920x1080 while streaming" (Goggles 3, `--match-display`) and a Turkish window. Verified live on DJI Goggles 3 (built 1.6.0 installer, firmware 01.00.1400) and, since 1.6.1, supported on DJI Goggles Integra (run on our own Integra, no head tracking); Goggles 2 is experimental; N3, Mac and Linux are community work, official after a check.
+
+## Key facts
+- [Verified on DJI Goggles 3](https://github.com/AndriiShramko/shramko-goggles-link#readme): PC monitor shown in the goggles over USB, ~100 fps, 1080p, 100 Hz head tracking (2026-11-28). Integra = supported since 1.6.1 (no head tracking); Goggles 2 = experimental.
+- [Version 1.6.4 (once released)](https://github.com/AndriiShramko/shramko-goggles-link/blob/main/docs/releases/1.6.4.md): Goggles 3 switches a PC screen larger than 1920x1080 or not 16:9 to 1920x1080 by default (desktop and 360 sessions), holds 100 pictures per second in 360 sessions, starts its own browser on the high-performance GPU, R re-centres turn and tilt. Not verified: Mac/Linux with goggles, AMD, Intel-only PCs, firmware other than 01.00.1400.
+- [Requirements](https://github.com/AndriiShramko/shramko-goggles-link#requirements): Windows 10/11 64-bit only. Any graphics card (NVIDIA, AMD, Intel hardware encoders, or the processor). No DJI Assistant 2 needed: its old and new USB drivers are both supported, and without it the program binds Windows' own WinUSB driver on the first run.
+- [Root ADB on Goggles 3](https://github.com/AndriiShramko/shramko-goggles-link/blob/main/SECURITY.md): ADB enabled over the USB cable; root and SELinux permissive last until power-off, files in `/vendor/natartos/` stay until `--uninstall`, `/system` is never written.
+- [Head tracking](https://github.com/AndriiShramko/shramko-goggles-link/blob/main/docs/ARCHITECTURE.md): the goggles' pose is forwarded to opentrack (UDP 4242) so you can look around in a simulator.
+- The prebuilt one-click installer is not a GitHub release; it is on the download page below.
+
+## Documentation
+- [README](https://github.com/AndriiShramko/shramko-goggles-link#readme): what it is, requirements matrix, quick start, limits.
+- [Architecture](https://github.com/AndriiShramko/shramko-goggles-link/blob/main/docs/ARCHITECTURE.md): the two goggles paths, model detection, the Eyepiece protocol, encoder requirements.
+- [Status](https://github.com/AndriiShramko/shramko-goggles-link/blob/main/docs/STATUS.md): what works, what is in progress, the next step.
+- [Warnings](https://github.com/AndriiShramko/shramko-goggles-link/blob/main/docs/warnings.md): risks, what stays on the goggles and how to remove it, warranty / account risk, SmartScreen.
+- [Third-party projects and licenses](https://github.com/AndriiShramko/shramko-goggles-link/blob/main/THIRD_PARTY.md).
+
+## For agents
+- [AGENT_SETUP.md](https://github.com/AndriiShramko/shramko-goggles-link/blob/main/AGENT_SETUP.md): clone, build the receiver from source, self-test the sender, deploy to Goggles 3.
+- [agent-map.md](https://github.com/AndriiShramko/shramko-goggles-link/blob/main/docs/agent-map.md): entry points per area.
+- [AGENTS.md](https://github.com/AndriiShramko/shramko-goggles-link/blob/main/AGENTS.md): repo map for AI coding agents.
+
+## Links
+- [Download page (one-click installer)](https://drony-bydgoszcz.flyreelstudio.eu/en/dji-goggles/)
+- [ShramkoGSFPV FPV simulator (GitHub)](https://github.com/AndriiShramko/ShramkoGSFPV): our free, open-source FPV drone simulator — fly it in your goggles.
+- [ShramkoGSFPV FPV simulator (site)](https://gsfpv.flyreelstudio.eu)
+
+## Author
+Andrii Shramko — builds the ShramkoGSFPV FPV simulator and scans cities and buildings as 3D/4D Gaussian splats with drones and 360° cameras; open to custom development, partnerships and funding, and to building similar solutions for other goggles and gear.
+- [LinkedIn](https://www.linkedin.com/in/andrii-shramko/)
+- [Book a call](https://calendar.app.google/Ff729HqGk4RpzPNDA)
+- Email: zmei116@gmail.com
+- [GitHub](https://github.com/AndriiShramko)

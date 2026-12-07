@@ -1,0 +1,21 @@
+{
+  // A ready workspace in the browser (GitHub Codespaces) for translations, docs and tests.
+  // It never talks to goggles: no USB in a codespace. Same tool versions as CI (.github/workflows/ci.yml).
+  "name": "Shramko Goggles Link (docs, translations, tests)",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "postCreateCommand": "python -m pip install --disable-pip-version-check pytest==8.3.5 ruff==0.17.6 pyusb==1.2.1 && sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg",
+  "containerEnv": {
+    "PYTHONIOENCODING": "utf-8"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "GitHub.vscode-pull-request-github"]
+    },
+    "codespaces": {
+      "openFiles": ["docs/first-prs/README.md"]
+    }
+  }
+}

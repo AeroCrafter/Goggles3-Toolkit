@@ -1,0 +1,10 @@
+# Pinned downloads of the macOS package (lane m-a). Fields: name arch url sha256 member-in-zip.
+# A SHA-256 mismatch stops the build (packaging/macos/fetch_deps.py). Checked 2026-12-04 against the
+# publishers' own .sha256 files. Changing a line needs the lead's review (CODEOWNERS: later stage).
+#
+# ffmpeg 9.1, static GPL build by Martin Riedl (libx264, VideoToolbox, avfoundation); licence text
+# packaging/licenses/ffmpeg-COPYING.GPLv3.txt, source note packaging/licenses/ffmpeg-SOURCE.txt.
+ffmpeg arm64 https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip 1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1 ffmpeg
+ffmpeg x86_64 https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffmpeg.zip 35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e ffmpeg
+# adb from Google platform-tools r37.0.1 (universal darwin binary); notice packaging/licenses/PLATFORM-TOOLS-NOTICE.txt
+adb any https://dl.google.com/android/repository/platform-tools_r37.0.1-darwin.zip ee39ad5967e95c2a07f04dbcbde96b1a0c916ba376096db5d2f498b7727a5d1d platform-tools/adb

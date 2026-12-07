@@ -1,0 +1,42 @@
+FFmpeg bundled with Shramko Goggles Link (separate program, not linked)
+=====================================================================
+
+ffmpeg.exe is started as a separate process. It is not part of this
+program's code. The build is licensed under the GNU GPL version 3
+(its configure line has --enable-gpl --enable-version3; the full text is
+in ffmpeg-COPYING.GPLv3.txt next to this file).
+
+Build shipped in this installer (the same file as in release 1.2.0,
+extracted from ShramkoGogglesLink-Setup-1.2.0.exe; recorded 2026-12-01
+for release 1.3.0):
+
+SHA-256 of ffmpeg.exe: ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07
+Size: 110590976 bytes
+
+ffmpeg version 9.1-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers
+built with gcc 16.2.0 (Rev6, Built by MSYS2 project)
+configuration: --enable-gpl --enable-version3 --enable-static --disable-w32threads --disable-autodetect --enable-cairo --enable-fontconfig --enable-iconv --enable-gnutls --enable-libxml2 --enable-gmp --enable-bzlib --enable-lzma --enable-zlib --enable-libcurl --enable-libsrt --enable-libssh --enable-libzmq --enable-avisynth --enable-sdl2 --enable-vapoursynth --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxvid --enable-libaom --enable-libopenjpeg --enable-libvpx --enable-mediafoundation --enable-libass --enable-libfreetype --enable-libfribidi --enable-libharfbuzz --enable-libvidstab --enable-libvmaf --enable-libzimg --enable-amf --enable-cuda-llvm --enable-cuvid --enable-dxva2 --enable-d3d11va --enable-d3d12va --enable-ffnvcodec --enable-libvpl --enable-nvdec --enable-nvenc --enable-vaapi --enable-openal --enable-libgme --enable-libopenmpt --enable-libopencore-amrwb --enable-libmp3lame --enable-libtheora --enable-libvo-amrwbenc --enable-libgsm --enable-libopencore-amrnb --enable-libopus --enable-libspeex --enable-libvorbis --enable-librubberband
+libavutil      61. 19.100 / 61. 19.100
+libavcodec     63. 24.100 / 63. 24.100
+libavformat    63. 16.100 / 63. 16.100
+libavdevice    63.  5.100 / 63.  5.100
+libavfilter    12.  8.100 / 12.  8.100
+libswscale     10.  5.100 / 10.  5.100
+libswresample   7.  6.100 /  7.  6.100
+
+--enable-nonfree: NOT present in this build (checked). If the build used
+for a release contains --enable-nonfree it must not be shipped; stop and
+report to the maintainer.
+
+Corresponding source: FFmpeg 9.1 source, https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+Build scripts and notes of the build author: https://www.gyan.dev/ffmpeg/builds/
+FFmpeg project: https://ffmpeg.org/  (legal notes: https://ffmpeg.org/legal.html)
+The static build also links GPL libraries (libx264, libx265, libxvid and the
+others in the configure line above). Their exact versions are on the gyan.dev
+build page; this project does not yet mirror their source tarballs (open item
+for the release checklist). This file is not legal advice.
+Offer: if the links above stop working, write to the maintainer
+(see README) and the source will be provided.
+
+The release builder must re-run `ffmpeg -version` on the exact file passed in
+SHRAMKO_FFMPEG and replace the lines above if it differs (G7).

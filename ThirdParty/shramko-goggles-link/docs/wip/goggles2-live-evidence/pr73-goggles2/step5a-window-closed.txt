@@ -1,0 +1,22 @@
+=== step 5 (Virtual Flight OPEN): --experimental-bridge --no-update-check, real Ctrl+C after 60 s via helper ===
+Shramko Goggles Link 1.3.2. Works with DJI Goggles 3.
+It uses the goggles' service mode until power-off; close the program and they return to the DJI screen by themselves.
+Free and open source (AGPL-3.0), not affiliated with DJI, provided as is; you use it at your own risk.
+How it works and what to know: https://drony-bydgoszcz.flyreelstudio.eu/en/dji-goggles/safety/
+Once a day this program asks GitHub whether a newer version exists. Nothing about you or your goggles is sent.
+To switch this off, start it with --no-update-check.
+
+Experimental: DJI Goggles 2 / Goggles Integra path (--experimental-bridge). The goggles keep their firmware;
+  this program sends them only the Virtual Flight handshake and the picture. No head tracking on this path.
+Goggles 2 / Integra (by USB layout): picture at 100 fps, 32 Mbps, gfxcapture + nvenc. Reads the identity first; only ZV900 / ZV901 get the picture.
+DJI Goggles 2 answered (E3T ZV900 AC Jun  5 2026|10:33:04). Starting the picture...
+
+READY: the first frame was sent to the goggles (no head tracking on this path).
+Put the goggles on. Leave this window open; close it or press Ctrl+C to stop.
+
+sent 7.2 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 5.06 ms                                      sent 2.8 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 5.1 ms                                       sent 28.2 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 5.08 ms                                     sent 47.0 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 4.92 ms                                     sent 74.1 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 3.26 ms                                     sent 45.3 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 1.82 ms                                     sent 43.9 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 1.84 ms                                     sent 38.8 fps | largest frame 4 KB | oversize 0 | guard 0 | usb send p95 0.59 ms                                      sent 12.6 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 4.49 ms                                     sent 11.9 fps | largest frame 14 KB | oversize 0 | guard 0 | usb send p95 1.76 ms                                     sent 56.6 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 1.81 ms                                     sent 5.9 fps | largest frame 3 KB | oversize 0 | guard 0 | usb send p95 0.54 ms                                       sent 4.2 fps | largest frame 3 KB | oversize 0 | guard 0 | usb send p95 0.58 ms                                       sent 3.0 fps | largest frame 3 KB | oversize 0 | guard 0 | usb send p95 0.54 ms                                       sent 34.1 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 2.41 ms                                     
+[note] Attempt 5a: the agent's helper (a second process that attaches to the launcher's console and calls
+GenerateConsoleCtrlEvent CTRL_C after 60 s) did not stop this run; the owner closed the console window at 78 s.
+Launcher: "bridge path: the window was closed: stopping the engine", session_ended frames 2173, stopped, exit clean.
+Owner: picture seen until the window closed; after the close the goggles returned to the Virtual Flight screen by themselves.
+Logs: run-20261203-231743.log, bridge-20261203-231744.jsonl. Step 5 is repeated with a real Ctrl+C typed by the owner (5b).

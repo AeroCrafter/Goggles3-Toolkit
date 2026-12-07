@@ -1,0 +1,6 @@
+=== step 8: second DJI device ===
+Skipped. The owner connected a second device, but Windows enumerated no second DJI (VID 2CA3) device
+(Get-PnpDevice: only USB\VID_2CA3&PID_0020\987654321ABCDEF, the goggles). The owner chose to skip the step.
+The refusal "Unplug the other DJI device" was therefore not run live on this PC.
+Owner's note: the second device was a DJI remote controller (the large black one, model not recorded); Windows never
+enumerated it, the owner suspects the cable (charge only). Can be repeated with a data cable.

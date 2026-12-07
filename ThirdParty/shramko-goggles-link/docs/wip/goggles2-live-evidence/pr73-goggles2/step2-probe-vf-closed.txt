@@ -1,0 +1,6 @@
+﻿=== step 2 (Virtual Flight CLOSED, owner confirmed): --experimental-bridge --bridge-probe --no-update-check ===
+Experimental: DJI Goggles 2 / Goggles Integra path (--experimental-bridge). The goggles keep their firmware;
+  this program sends them only the Virtual Flight handshake and the picture. No head tracking on this path.
+Identity probe: reply "E3T ZV900 AC Jun  5 2026|10:33:04"
+Identity probe: DJI Goggles 2: this path would stream to it. Only the identity request was sent.
+exit=0

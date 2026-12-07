@@ -1,0 +1,689 @@
+{
+ "author": {
+  "about": "Author of Shramko Goggles Link and ShramkoGSFPV",
+  "login": "AndriiShramko",
+  "name": "Andrii Shramko",
+  "url": "https://github.com/AndriiShramko"
+ },
+ "generated": "2026-12-05",
+ "join": [
+  {
+   "action": "Test on your goggles",
+   "how": "Run it on your goggles, then send what happened from this window: Report a problem.",
+   "link": "",
+   "screen": "report"
+  },
+  {
+   "action": "Translate",
+   "how": "Translate the README into your language.",
+   "link": "https://github.com/AndriiShramko/shramko-goggles-link/tree/main/docs/i18n"
+  },
+  {
+   "action": "Report a bug",
+   "how": "Open an issue and attach the log the program saved.",
+   "link": "https://github.com/AndriiShramko/shramko-goggles-link/issues/new/choose"
+  },
+  {
+   "action": "Write or film a review",
+   "how": "Post it anywhere public and share the link in Discussions.",
+   "link": "https://github.com/AndriiShramko/shramko-goggles-link/discussions"
+  },
+  {
+   "action": "Help someone",
+   "how": "Answer questions in GitHub Discussions or in Discord chats about the project.",
+   "link": "https://github.com/AndriiShramko/shramko-goggles-link/discussions"
+  }
+ ],
+ "people": [
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 1
+   },
+   "latest": [
+    {
+     "date": "2026-12-04",
+     "kind": "translation",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/120",
+     "what": "The README in Turkish, docs/i18n/README.tr.md"
+    }
+   ],
+   "login": "aaas72",
+   "name": "aaas72",
+   "url": "https://github.com/aaas72"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 1
+   },
+   "latest": [
+    {
+     "date": "2026-12-03",
+     "kind": "translation",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/102",
+     "what": "The README in Dutch, docs/i18n/README.nl.md"
+    }
+   ],
+   "login": "Axelman8",
+   "name": "Axelman8",
+   "url": "https://github.com/Axelman8"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 1
+   },
+   "latest": [
+    {
+     "date": "2026-12-04",
+     "kind": "translation",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/138",
+     "what": "The README in Italian, docs/i18n/README.it.md"
+    }
+   ],
+   "login": "bracodev",
+   "name": "Brayan Rincon",
+   "url": "https://github.com/bracodev"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 0,
+    "goggles_test": 1,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-04",
+     "kind": "goggles_test",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/73",
+     "what": "Tested on an Integra, firmware 01.09.00.00, on a French Windows"
+    }
+   ],
+   "login": "Canaill51",
+   "name": "Canaill51",
+   "url": "https://github.com/Canaill51"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 1,
+    "goggles_test": 1,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/8",
+     "what": "The macOS version"
+    }
+   ],
+   "login": "deanpayne-rgb",
+   "name": "deanpayne-rgb",
+   "url": "https://github.com/deanpayne-rgb"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 1,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-05",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/143",
+     "what": "DJI Goggles 2 on macOS"
+    }
+   ],
+   "login": "devilcg",
+   "name": "devilcg",
+   "url": "https://github.com/devilcg"
+  },
+  {
+   "kinds": {
+    "bug_report": 1,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "bug_report",
+     "link": "https://github.com/enriquetosabioiii",
+     "what": "Reports from the first days"
+    }
+   ],
+   "login": "enriquetosabioiii",
+   "name": "enriquetosabioiii",
+   "url": "https://github.com/enriquetosabioiii"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 1,
+    "goggles_test": 1,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-03",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/52",
+     "what": "The Linux port"
+    }
+   ],
+   "login": "guy111a",
+   "name": "guy111a",
+   "url": "https://github.com/guy111a"
+  },
+  {
+   "kinds": {
+    "bug_report": 1,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-03",
+     "kind": "bug_report",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/issues/76",
+     "what": "The report in #76"
+    }
+   ],
+   "login": "igoromelchuk997",
+   "name": "igoromelchuk997",
+   "url": "https://github.com/igoromelchuk997"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 1,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "code",
+     "link": "https://github.com/IIIEBA",
+     "what": "Checking the receiver files against SHA256SUMS before anything is sent to the goggles"
+    }
+   ],
+   "login": "IIIEBA",
+   "name": "IIIEBA",
+   "url": "https://github.com/IIIEBA"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 1,
+    "goggles_test": 1,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-04",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/73",
+     "what": "The Goggles 2 / Integra path behind --experimental-bridge"
+    }
+   ],
+   "login": "itamarbeer",
+   "name": "itamarbeer",
+   "url": "https://github.com/itamarbeer"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 1,
+    "goggles_test": 1,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/12",
+     "what": "The native macOS capture helper macos-native/sgl-capture.swift with timestamped SGLF records, NativeDemuxer in eyepiece-pc/flvdemux.py, build.sh and bench.sh.…"
+    }
+   ],
+   "login": "JF-Belanger",
+   "name": "JF-Belanger",
+   "url": "https://github.com/JF-Belanger"
+  },
+  {
+   "kinds": {
+    "bug_report": 1,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "bug_report",
+     "link": "https://github.com/joeman2116",
+     "what": "Reports from the first days"
+    }
+   ],
+   "login": "joeman2116",
+   "name": "joeman2116",
+   "url": "https://github.com/joeman2116"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 5,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-05",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/151",
+     "what": "Frames timestamped at arrival in the macOS native helper, the benchmark tool's process groups kept during launch cancellation, validator tests for the adjacent…"
+    },
+    {
+     "date": "2026-12-04",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/117",
+     "what": "Tests for SGLF record counts, NAL layout and timestamp diagnostics"
+    },
+    {
+     "date": "2026-12-04",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/11",
+     "what": "The independent FFmpeg trace_headers/framehash stream validator macos-native/validate.py, its --sglf record check for sgl-capture and the refusal of two IDRs i…"
+    },
+    {
+     "date": "2026-12-04",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/130",
+     "what": "The note that the VideoToolbox encoder needs FFmpeg 6.1 or newer"
+    },
+    {
+     "date": "2026-12-03",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/commit/fccf029",
+     "what": "The fix of the stall test's fake receiver, which now closes cleanly"
+    }
+   ],
+   "login": "jonkers71",
+   "name": "jonkers71",
+   "url": "https://github.com/jonkers71"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 1,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-03",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/70",
+     "what": "The DJI Goggles N3 firmware version matrix docs/research/n3/N3_VERSION_MATRIX.md"
+    }
+   ],
+   "login": "LAP87",
+   "name": "LAP87",
+   "url": "https://github.com/LAP87"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 1
+   },
+   "latest": [
+    {
+     "date": "2026-12-03",
+     "kind": "translation",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/101",
+     "what": "The README in French, docs/i18n/README.fr.md"
+    }
+   ],
+   "login": "lawiz22",
+   "name": "lawiz22",
+   "url": "https://github.com/lawiz22"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 1,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/44",
+     "what": "Unit tests for the eyepiece wire protocol tests/test_ep_protocol.py"
+    }
+   ],
+   "login": "Mazen-alshryfy",
+   "name": "Mazen-alshryfy",
+   "url": "https://github.com/Mazen-alshryfy"
+  },
+  {
+   "kinds": {
+    "bug_report": 1,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "bug_report",
+     "link": "https://github.com/mromero-convoso",
+     "what": "Reports from the first days"
+    }
+   ],
+   "login": "mromero-convoso",
+   "name": "mromero-convoso",
+   "url": "https://github.com/mromero-convoso"
+  },
+  {
+   "kinds": {
+    "bug_report": 1,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "bug_report",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/issues/2",
+     "what": "N3 logs that showed 1.2.0 tries the Goggles 3 command on other models"
+    }
+   ],
+   "login": "MrPepon",
+   "name": "MrPepon",
+   "url": "https://github.com/MrPepon"
+  },
+  {
+   "kinds": {
+    "bug_report": 1,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "bug_report",
+     "link": "https://github.com/NayHead",
+     "what": "Reports from the first days"
+    }
+   ],
+   "login": "NayHead",
+   "name": "NayHead",
+   "url": "https://github.com/NayHead"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 1,
+    "goggles_test": 1,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/issues/7",
+     "what": "The localized-Windows WinUSB fix and the N3 report in #7"
+    },
+    {
+     "date": "2026-12-01",
+     "kind": "goggles_test",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/issues/7",
+     "what": "N3 on firmware 01.00.0500"
+    }
+   ],
+   "login": "Timon-sys",
+   "name": "Timon-sys",
+   "url": "https://github.com/Timon-sys"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 1,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-05",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/158",
+     "what": "A Windows font file for the pause picture's text, so it no longer depends on fontconfig"
+    }
+   ],
+   "login": "TN000",
+   "name": "TN000",
+   "url": "https://github.com/TN000"
+  },
+  {
+   "kinds": {
+    "bug_report": 2,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-02",
+     "kind": "bug_report",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/issues/9",
+     "what": "The logs of repeated connection drops in #9"
+    },
+    {
+     "date": "2026-12-01",
+     "kind": "bug_report",
+     "link": "https://github.com/VoltagoSG",
+     "what": "Reports from the first days"
+    }
+   ],
+   "login": "VoltagoSG",
+   "name": "VoltagoSG",
+   "url": "https://github.com/VoltagoSG"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 2,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-04",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/100",
+     "what": "No handshake to goggles that are not Goggles 3"
+    },
+    {
+     "date": "2026-12-03",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/100",
+     "what": "The model check in mac/debug_usb.py"
+    }
+   ],
+   "login": "venglov",
+   "name": "Vyacheslav Venglovsky",
+   "url": "https://github.com/venglov"
+  },
+  {
+   "kinds": {
+    "bug_report": 1,
+    "code": 0,
+    "goggles_test": 1,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-02",
+     "kind": "bug_report",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/issues/48",
+     "what": "The x264 report in #48"
+    },
+    {
+     "date": "2026-12-02",
+     "kind": "goggles_test",
+     "link": "https://github.com/wolfik958",
+     "what": "Goggles 3 firmware 01.00.1300 works"
+    }
+   ],
+   "login": "wolfik958",
+   "name": "wolfik958",
+   "url": "https://github.com/wolfik958"
+  },
+  {
+   "kinds": {
+    "bug_report": 0,
+    "code": 2,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "code",
+     "link": "https://github.com/Zethrus",
+     "what": "Device guards"
+    },
+    {
+     "date": "2026-12-01",
+     "kind": "code",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/pull/20",
+     "what": "The DJI Goggles N3 research pack docs/research/n3/"
+    }
+   ],
+   "login": "Zethrus",
+   "name": "Zethrus",
+   "url": "https://github.com/Zethrus"
+  },
+  {
+   "kinds": {
+    "bug_report": 1,
+    "code": 0,
+    "goggles_test": 0,
+    "help": 0,
+    "idea": 0,
+    "review": 0,
+    "translation": 0
+   },
+   "latest": [
+    {
+     "date": "2026-12-01",
+     "kind": "bug_report",
+     "link": "https://github.com/AndriiShramko/shramko-goggles-link/issues/7",
+     "what": "N3 log on firmware 01.00.1100"
+    }
+   ],
+   "login": "zoladkow",
+   "name": "zoladkow",
+   "url": "https://github.com/zoladkow"
+  }
+ ],
+ "review_hosts": [],
+ "schema": 1
+}

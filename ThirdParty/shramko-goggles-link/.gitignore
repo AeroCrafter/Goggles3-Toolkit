@@ -1,0 +1,31 @@
+# build / local
+__pycache__/
+*.pyc
+.venv/
+work/
+logs/
+*.log
+dist/
+!goggles-mods/dist/
+!goggles-mods/dist/**
+build/
+installer-out/
+_upstream/
+platform-tools/
+macos-native/sgl-capture
+*.h264
+*.mp4
+
+# icon contact sheet, rebuilt by packaging/icon/make_icon.py
+packaging/icon/sizes-preview.png
+work/
+.venv/
+mac/__pycache__/
+*.pyc
+.venv-gui/
+.DS_Store
+**/.DS_Store
+
+# Claude Code worktrees
+.claude/worktrees/
+tools/latprobe/runs/

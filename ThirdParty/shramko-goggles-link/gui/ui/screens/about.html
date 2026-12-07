@@ -1,0 +1,73 @@
+<style>
+  #scr-about h1{font-size:22px;margin:0 0 16px}
+  #scr-about .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:var(--gap)}
+  #scr-about .top{display:flex;align-items:center;gap:14px}
+  #scr-about .top img{width:48px;height:48px;border-radius:12px}
+  #scr-about .top b{font-size:18px;display:block}
+  #scr-about .top .muted{display:block}
+  #scr-about .muted{color:var(--muted);font-size:13px}
+  #scr-about .text{white-space:pre-wrap;color:var(--muted);font-size:13.5px;margin:16px 0 0}
+  #scr-about .upd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:14px}
+  #scr-about .good{color:var(--good)} #scr-about .bad{color:var(--bad)}
+  #scr-about .btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel2);
+    color:var(--txt);border-radius:10px;padding:8px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  #scr-about .btn:hover{border-color:var(--accent)}
+</style>
+<!-- About (lane A, minimal): home.about() = notices.ABOUT and the contributors, shown as plain text. -->
+<h1 data-i18n="about.about">About</h1>
+<div class="card">
+  <div class="top">
+    <img id="ab-logo" src="shramko-goggles-link.png" alt="" width="48" height="48">
+    <div><b>Shramko Goggles Link</b><span class="muted" id="ab-team" data-i18n="about.by_shramko_team_andrii_shramko_and">by Shramko Team: Andrii Shramko and the community</span><span class="muted" id="ab-ver"></span></div>
+  </div>
+  <div class="upd" id="ab-update" hidden>
+    <svg class="i good" id="ab-update-ok" aria-hidden="true"><use href="icons.svg#check"/></svg><svg class="i good" id="ab-update-new" aria-hidden="true" hidden><use href="icons.svg#refresh"/></svg><svg class="i bad" id="ab-update-safety" aria-hidden="true" hidden><use href="icons.svg#error"/></svg>
+    <span id="ab-update-text"></span>
+    <button class="btn" id="ab-update-get" type="button" hidden><svg class="i" aria-hidden="true"><use href="icons.svg#external"/></svg><span data-i18n="about.download">Download</span></button>
+  </div>
+  <div id="ab-progress" hidden></div>
+  <p class="text" id="ab-text"></p>
+  <p class="text" id="ab-people" hidden></p>
+</div>
+<script>
+(function(){
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const logo = $('ab-logo');
+  logo.addEventListener('error', () => { logo.hidden = true; });
+  if (logo.complete && !logo.naturalWidth) logo.hidden = true;
+  let loaded = false;
+  // the update line (lane gui-andrey): the same answer as Home's banner; nothing when there is no valid feed yet
+  function showUpdate(r){
+    const text = (r && r.ok && r.text) || '';
+    const newer = !!(r && r.ok && r.newer), safety = newer && !!r.safety;
+    $('ab-update-text').textContent = text;
+    $('ab-update-ok').hidden = newer; $('ab-update-new').hidden = !newer || safety; $('ab-update-safety').hidden = !safety;
+    $('ab-update-get').hidden = !newer;
+    $('ab-update').hidden = !text;
+  }
+  ggl.ready.then(api => {
+    $('ab-update-get').addEventListener('click', e => {
+      ggl.act(e.currentTarget, () => api.update.open('about')).then(r => {
+        if (r && !r.ok) $('ab-update-text').textContent = (r.error && r.error.text) || ggl.t('about.could_not_open_the_download_page');
+      }, () => {});
+    });
+    ggl.on('screen', id => {
+      if (id !== 'about') return;
+      try { Promise.resolve(api.update.state()).then(showUpdate, () => showUpdate(null)); } catch (e) { showUpdate(null); }
+      if (loaded) return;
+      loaded = true;
+      const pr = ggl.progress($('ab-progress'));
+      const slow = setTimeout(() => pr.show({text: ggl.t('about.loading')}), 500);
+      Promise.resolve(api.home.about()).then(r => {
+        if (!r || !r.ok) { $('ab-text').textContent = (r && r.error && r.error.text) || ''; return; }
+        $('ab-ver').textContent = r.version ? ggl.t('about.version', {version: r.version}) : '';
+        $('ab-text').textContent = r.text || '';
+        const people = Array.isArray(r.contributors) ? r.contributors.filter(Boolean) : [];
+        $('ab-people').textContent = people.length ? ggl.t('about.contributors', {names: people.join(', ')}) : '';
+        $('ab-people').hidden = !people.length;
+      }, () => { loaded = false; }).finally(() => { clearTimeout(slow); pr.hide(); });
+    }, true);
+  });
+})();
+</script>

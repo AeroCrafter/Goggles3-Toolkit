@@ -1,0 +1,28 @@
+name: Feature proposal
+description: An idea for the program. Say what you would use it for.
+labels: ["feature proposal"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do with your goggles that you can't today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea for how it could work
+  - type: dropdown
+    id: help
+    attributes:
+      label: Can you help build or test it?
+      options:
+        - I can build it with my coding agent and send a pull request
+        - I can test it on my goggles
+        - I can research it
+        - Just the idea for now
+  - type: input
+    id: found
+    attributes:
+      label: Where did you find this project?
+      description: Optional.

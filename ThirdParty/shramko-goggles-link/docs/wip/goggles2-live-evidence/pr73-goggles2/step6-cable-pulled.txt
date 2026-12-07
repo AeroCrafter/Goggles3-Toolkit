@@ -1,0 +1,35 @@
+=== step 6 (Virtual Flight OPEN): --experimental-bridge --no-update-check --bridge-seconds=120; owner pulled the USB cable at ~40 s for ~5 s ===
+Console text as seen by the owner (PowerShell tab; the stats line is a single refreshing line):
+
+PS C:\Users\Itamar\Projects\goggles2\shramko-goggles-link> $env:SHRAMKO_FFMPEG = 'C:\Users\Itamar\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffmpeg.exe'; .\.venv\Scripts\python.exe -X utf8 shramko_goggles_link.py --experimental-bridge --no-update-check --bridge-seconds=120
+Shramko Goggles Link 1.3.2. Works with DJI Goggles 3.
+It uses the goggles' service mode until power-off; close the program and they return to the DJI screen by themselves.
+Free and open source (AGPL-3.0), not affiliated with DJI, provided as is; you use it at your own risk.
+How it works and what to know: https://drony-bydgoszcz.flyreelstudio.eu/en/dji-goggles/safety/
+Once a day this program asks GitHub whether a newer version exists. Nothing about you or your goggles is sent.
+To switch this off, start it with --no-update-check.
+
+Experimental: DJI Goggles 2 / Goggles Integra path (--experimental-bridge). The goggles keep their firmware;
+  this program sends them only the Virtual Flight handshake and the picture. No head tracking on this path.
+Goggles 2 / Integra (by USB layout): 120 s picture at 100 fps, 32 Mbps, gfxcapture + nvenc. Reads the identity first; only ZV900 / ZV901 get the picture.
+DJI Goggles 2 answered (E3T ZV900 AC Jun  5 2026|10:33:04). Starting the picture...
+
+READY: the first frame was sent to the goggles (no head tracking on this path).
+Put the goggles on. Leave this window open; close it or press Ctrl+C to stop.
+
+sent 75.5 fps | largest frame 42 KB | oversize 0 | guard 0 | usb send p95 1.25 ms                                     The USB link ended ([Errno None] b'libusb0-dll:err [_usb_reap_async] reaping request failed, win error: A device attached to the system is not functioning.\r\n\n'). Waiting for the goggles...
+The goggles are back on USB.
+DJI Goggles 2 answered (E3T ZV900 AC Jun  5 2026|10:33:04). Starting the picture...
+The picture is back.
+sent 35.8 fps | largest frame 4 KB | oversize 0 | guard 0 | usb send p95 0.6 ms
+PS C:\Users\Itamar\Projects\goggles2\shramko-goggles-link>
+
+[note] Owner: picture seen, then gone while the cable was out, then back by itself after plugging in (yes).
+Bridge log timeline: ready 0.04 s, streaming 0.40 s; session_ended at 40.07 s (2,410 frames) with the libusb0 reaping
+error, waiting "no DJI device on USB" at 41.09 s; connected again at 48.24 s (attempt 9), identity read again, ready
+48.29 s, streaming 48.65 s; session_ended at 120.20 s (3,340 frames), stopped 120.20 s. Total 5,750 frames,
+largest 42,968 bytes, oversize 0, guard 0. Outgoing control packets: heartbeat 221, identity 2, simulator mode 2, nothing else.
+Observations for the maintainer: (a) when --bridge-seconds ends the run, no "Stopped" line is printed, the prompt just
+returns (same in step 4); (b) "bridge path summary" in the run log says frames 3340 = the last session only, while the
+two session_ended rows add up to 5,750.
+Logs: run-20261203-232236.log, bridge-20261203-232236.jsonl.

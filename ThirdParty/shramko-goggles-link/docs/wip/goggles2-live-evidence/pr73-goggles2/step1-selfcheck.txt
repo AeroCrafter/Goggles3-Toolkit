@@ -1,0 +1,25 @@
+﻿=== step 1: python -X utf8 shramko_goggles_link.py --selfcheck --experimental-bridge ===
+PASS  ffmpeg: C:\Users\Itamar\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffmpeg.exe (encoders: h264_nvenc, h264_amf, h264_qsv, libx264)
+FAIL  adb: adb not found; set SHRAMKO_ADB or install platform-tools
+PASS  receiver files for the goggles: C:\Users\Itamar\Projects\goggles2\shramko-goggles-link\goggles-mods\dist
+INFO  DJI device e3t (USB\VID_2CA3&PID_0020\987654321ABCDEF) port Port_#0003.Hub_#0002: interfaces MI_00=rndis MI_02=storage MI_03=bulk MI_04=bulk MI_05=bulk MI_06=bulk MI_07=bulk -> not Goggles 3
+INFO  Goggles 2 / Integra path (experimental, --experimental-bridge): DJI Goggles 2 / Integra by USB layout (identity decides)
+PASS  goggles-bridge: at f153064 in C:\Users\Itamar\Projects\goggles2\shramko-goggles-link\_upstream\goggles-bridge
+PASS  DJI driver 5.0.0.7 on MI_04 and libusb0_device.dll present
+PASS  goggles on USB, mode: stock
+  MI_00    driver=usbrndis6      problem=0  Remote NDIS based Internet Sharing Device
+  MI_02    driver=USBSTOR        problem=0  USB Mass Storage Device
+  MI_03    driver=libusb0_device problem=0  MI03
+  MI_04    driver=libusb0_device problem=0  MI04
+  MI_05    driver=libusb0_device problem=0  MI05
+  MI_06    driver=libusb0_device problem=0  MI06
+  MI_07    driver=libusb0_device problem=0  MI07
+  parent   driver=usbccgp        problem=0  USB Composite Device
+INFO  USB link: DJI device e3t is not a Goggles 3
+INFO  DJI USB libraries on this PC: C:\WINDOWS\System32\libusb0_device.dll, C:\WINDOWS\System32\libusb0_dji.dll, C:\WINDOWS\System32\libusb0.dll
+selfcheck: FAIL
+
+A report of this run was saved here:
+  C:\Users\Itamar\AppData\Local\ShramkoGogglesLink\logs\run-20261203-231300.log
+If it keeps happening, send that file to us: https://github.com/AndriiShramko/shramko-goggles-link/issues
+exit=1

@@ -1,0 +1,60 @@
+name: Test report (your goggles, your PC)
+description: You ran Shramko Goggles Link on your setup. Worked or not, the report helps.
+title: "Test report: <goggles> fw <firmware>, <OS>, <GPU>"
+labels: ["test-on-your-goggles"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. A report from real hardware is a contribution: you will be listed in CONTRIBUTORS.md.
+        Please do not paste serial numbers, e-mail addresses or your user name from paths.
+  - type: input
+    id: version
+    attributes:
+      label: Program version
+      description: First line of the window, or the file name (ShramkoGogglesLink-Setup-1.2.0.exe).
+      placeholder: "1.2.0"
+    validations:
+      required: true
+  - type: input
+    id: goggles
+    attributes:
+      label: Goggles and firmware
+      description: Model and firmware version (Settings > About on the goggles, or the line in the log).
+      placeholder: "DJI Goggles 3, 01.00.1400"
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: Computer
+      description: OS and version, graphics card(s), laptop or desktop.
+      placeholder: "Windows 11 24H2, RTX 4060 laptop + Intel iGPU"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Picture in the goggles, stable
+        - Picture in the goggles, but drops out / unstable
+        - No picture (the program stopped with a message)
+        - No picture (the program waits forever)
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What you saw
+      description: fps the program printed, how long it ran, what the goggles showed, anything odd.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Drag the newest file from %LOCALAPPDATA%\ShramkoGogglesLink\logs here (or the Mac/Linux terminal output).
+  - type: input
+    id: found
+    attributes:
+      label: Where did you find this project?
+      description: Optional. Helps us know where to say thanks (a Reddit post, a Facebook group, a video, a search...).

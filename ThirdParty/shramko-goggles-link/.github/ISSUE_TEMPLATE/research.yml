@@ -1,0 +1,31 @@
+name: Research answer or new research question
+description: A question that can be answered from public sources, logs or docs. Good for a $20 AI chat plan.
+labels: ["research", "any-ai-plan"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Research here is read-only: public sources, datasheets, forum threads, logs you already have.
+        Do not send unknown commands to goggles to find an answer.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What exactly do we need to know, and which part of the program it unblocks.
+    validations:
+      required: true
+  - type: textarea
+    id: answer
+    attributes:
+      label: Answer so far (if you have one)
+      description: Every claim with a link. Say what you could not confirm.
+  - type: input
+    id: agent
+    attributes:
+      label: Agent / model used (optional)
+      placeholder: "Claude Pro, ChatGPT Plus, none..."
+  - type: input
+    id: found
+    attributes:
+      label: Where did you find this project?
+      description: Optional.

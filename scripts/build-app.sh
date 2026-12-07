@@ -30,6 +30,16 @@ install -m 644 ThirdParty/OpenDJI/prebuilt/libodji_loader.so "$analog/prebuilt/"
 install -m 644 ThirdParty/OpenDJI/prebuilt/libodji_pathfix.so "$analog/prebuilt/"
 install -m 755 tools/device/selinux_permissive.py "$analog/device/"
 install -m 755 tools/device/odji_inject.sh "$analog/device/"
+
+# --- Shramko Goggles Link (AGPL-3.0) reverse-cast pipeline (PC screen -> goggles) ---
+shramko="$app/Contents/Resources/shramko"
+mkdir -p "$shramko"
+rsync -a --delete --exclude .git --exclude .venv \
+    ThirdParty/shramko-goggles-link/ "$shramko/"
+# Ship the pyusb venv too: the launcher needs pyusb and the goggles USB layer.
+if [ -d ThirdParty/shramko-goggles-link/.venv ]; then
+    rsync -a --delete ThirdParty/shramko-goggles-link/.venv/ "$shramko/.venv/"
+fi
 install -m 644 ThirdParty/OpenDJI/prebuilt/mod_*.so "$analog/prebuilt/"
 install -m 755 Packaging/gps_keeper.sh "$analog/gps_keeper.sh"
 install -m 644 ThirdParty/OpenDJI/prebuilt/s2_ap_hook_g3.bin "$analog/prebuilt/"

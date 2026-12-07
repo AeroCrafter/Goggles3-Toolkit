@@ -1,0 +1,291 @@
+{
+  "schema_version": 1,
+  "source_repository": "Zethrus/shramko-goggles-link",
+  "source_commit": "28df4753e1e0a771385e2c4a7077c837ecce08ed",
+  "upstream_base_commit": "1850ab840b7074b141deb0e5f80a27c1a2ffbfa7",
+  "source_conventions": "SOURCES.md",
+  "raw_firmware_included": false,
+  "executable_tools_included": false,
+  "files": [
+    {
+      "source_path": "docs/GOGGLES_N3.md",
+      "published_path": "docs/n3/GOGGLES_N3.md",
+      "source_sha256": "ee52363e798acd740c86a9726633c482781b7dd887730512b92c6f4f8ba99e9f",
+      "published_sha256": "8343c76b2f26c6d5020b0540bfc5f968cddbd153cc8acf13c72ef38cac630dc5",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_0600_AUTHORIZATION_POLICY.md",
+      "published_path": "docs/n3/N3_0600_AUTHORIZATION_POLICY.md",
+      "source_sha256": "53cbeaad55e28e942f8a957f49fe2d14e5726bdd161cd308b7bff5157d296652",
+      "published_sha256": "7d1b6adc37a0774518e08fbf00091e0c27c2ce21f6443908b0624aa59dbd5c9f",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_0600_DECODING_PLAYER.md",
+      "published_path": "docs/n3/N3_0600_DECODING_PLAYER.md",
+      "source_sha256": "25fee3a57ad3e7201aa39ad3b8ea092d7c81ce97e914be4120c11b8f5b2fef16",
+      "published_sha256": "613fda1f2a1cfefd69f12682d57c5dbb00087781a00e0f9abcf6fe7f67013386",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_0600_SECURE_DEBUG.md",
+      "published_path": "docs/n3/N3_0600_SECURE_DEBUG.md",
+      "source_sha256": "75127da21b18bd4ba3e0926b3a6f6a5c12609f46725400930d3a5a92ae915702",
+      "published_sha256": "b316381aeb64fb9fd5991c33990373a19b30e5ad22b80be3f88da4d07631d7a1",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_0600_TEMPORARY_ACCESS.md",
+      "published_path": "docs/n3/N3_0600_TEMPORARY_ACCESS.md",
+      "source_sha256": "4a11fc30de2c8e41d8827d8bb89637abfdeeabfb5c69858c9d441d2ad69dd9a8",
+      "published_sha256": "67a5ae65f54d7eaad3dc1158f0d1f5ced3bee2e8067ad22d336ff2f9d03686d9",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_ASSISTANT_CONTROL.md",
+      "published_path": "docs/n3/N3_ASSISTANT_CONTROL.md",
+      "source_sha256": "995ba6fa6184277c8e16b7d34b2a1dd50329ec99a214df560bc11ce7c881786f",
+      "published_sha256": "39ef616b9d795d9c5c301f8a5b07f30e0900507e0522c2f7d4ae94a69f545c06",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_CONTINUATION_PLAN.md",
+      "published_path": "docs/n3/N3_CONTINUATION_PLAN.md",
+      "source_sha256": "eb42c02ecfdaf2301de316e22d73d1611a4db2ad0f93c18bbe0803e7ccedf446",
+      "published_sha256": "46e7dd0983f550eb3fb4d96655e65c609c061f5cd942baf079c92123c169200c",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_FIRMWARE_0600.md",
+      "published_path": "docs/n3/N3_FIRMWARE_0600.md",
+      "source_sha256": "af44c9eb4d86f5b25b5240a75a2e285da245d92e867a05d21ca6266f0133deae",
+      "published_sha256": "3019e55ae4ed074dc49e63cb04c740899985a73f9d421688e992939f2fa8f827",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_FLY_RECOVERY.md",
+      "published_path": "docs/n3/N3_FLY_RECOVERY.md",
+      "source_sha256": "eb6aaa42b81aaaa3ff28eb46c31e2dd2d719bf2c63ddb539cedbd76392b7215f",
+      "published_sha256": "3b48ce085e23508247b1f75589bb883c2aaac1837ee46da0215d6d312f7053fe",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_HOST_CONTROL.md",
+      "published_path": "docs/n3/N3_HOST_CONTROL.md",
+      "source_sha256": "0076e6030dd1975ca3dcd9254b077f6248cd2a3137cf768ab65ea0c9e8eb2238",
+      "published_sha256": "4b03c6a8282d0ed7141ff9cf98bfc2faaa59f9967c59f8229258303a59a3ab16",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_NATIVE_SOURCE_SELECTION.md",
+      "published_path": "docs/n3/N3_NATIVE_SOURCE_SELECTION.md",
+      "source_sha256": "90e4df37b0c85b8bbdb8a2756d97b0e7465d57282982afed3aed77f356fe3640",
+      "published_sha256": "ccbe933711b860fdf1d25179cd6a7794b45c35f13bceffecfdf50ac5a8a89821",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_ROOT_RISKS.md",
+      "published_path": "docs/n3/N3_ROOT_RISKS.md",
+      "source_sha256": "07b8a76f4ef140691e0aed98a8aee286acda6e5f709ffc1ccd7b724dda3f6b28",
+      "published_sha256": "84ab524ccd3bc43e25fb21660d545bd129917b57ac0b01ee5c49e9caf78f7f8c",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_SHARED_CONTROLLER.md",
+      "published_path": "docs/n3/N3_SHARED_CONTROLLER.md",
+      "source_sha256": "2bcfe667e6fd2110707570904c76aab3a098607db6d9b6715cb2ff4406c786dc",
+      "published_sha256": "67b5e0f9b1b02e21316a227fd9634e4e5a110e9d11578bb1cdf4caa383dab712",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_SOURCE_MANAGEMENT.md",
+      "published_path": "docs/n3/N3_SOURCE_MANAGEMENT.md",
+      "source_sha256": "417f37ea0228d24fcd49dcefde0b32083e9f9e99dd6d56a71b2e14aad441b3a2",
+      "published_sha256": "5b60da48bf7fd748f204846e9c857a40f8bebabf304b822b25d796a83415e958",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_STAGE4_GATE.md",
+      "published_path": "docs/n3/N3_STAGE4_GATE.md",
+      "source_sha256": "335aa29cd31eea140fdb4831d45cb1cee989e83f83250137ef098579db9173a7",
+      "published_sha256": "b5acc36e229b85d660ce0d480c2a9ef9c1ce2aaefaace788c13d56785dc1080a",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_STOCK_FOLLOWUP.md",
+      "published_path": "docs/n3/N3_STOCK_FOLLOWUP.md",
+      "source_sha256": "8c8ea64855676be34f1944897b965e8a6da6ebf065ee6e88dbf9f0ff7bf30738",
+      "published_sha256": "7e4b84a96934b36b959cfa2c2775d1f4a0f04c1789e777ff39b29b507b22cdc0",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_STOCK_SERVICES.md",
+      "published_path": "docs/n3/N3_STOCK_SERVICES.md",
+      "source_sha256": "3c987f052d02529c1749dc414db3a33f7d1261aff93f6b0e11dec7c18e950aec",
+      "published_sha256": "834ed4388972f13e31b1390244aaaa7ebe420f6a7c738b4dd5e8e5d432fd12e8",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_TABLE_DEFINITIONS.md",
+      "published_path": "docs/n3/N3_TABLE_DEFINITIONS.md",
+      "source_sha256": "99c51ac5f7ad886875c3631e008faf0f312984a9224a01987fcbfbe8fe6e63ea",
+      "published_sha256": "b5f8759920de523fe55f7c62cd9ecbb8d144effec1d84d3cd7488304acbd494a",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_UI_IPC.md",
+      "published_path": "docs/n3/N3_UI_IPC.md",
+      "source_sha256": "4b887a67a7f81889095ef05b2b4d94ca0fa89248b7c15a1234b8f4e3df201a75",
+      "published_sha256": "4ad314f7e9bd037e9bd8f6624ee13544fe6a4c4ed11d488d408cc4197d1ca2f0",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/N3_USB_NETWORK.md",
+      "published_path": "docs/n3/N3_USB_NETWORK.md",
+      "source_sha256": "0102b61ca4c83b0619917da33608ca9286ec467a3deef8a0b51be9119003bd42",
+      "published_sha256": "79ac0bd0b9f30633ea4915eeee1f2b7ce25785ce669fb7d6f5a3ea4c637241ab",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "tests/fixtures/n3_identity_exchange.json",
+      "published_path": "docs/n3/evidence/n3_identity_exchange.json",
+      "source_sha256": "175040a47911923004aaead1c702e2a759617f4991906e2ec0e903c6dc68af5b",
+      "published_sha256": "175040a47911923004aaead1c702e2a759617f4991906e2ec0e903c6dc68af5b",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "tests/fixtures/n3_usb_cache.json",
+      "published_path": "docs/n3/evidence/n3_usb_cache.json",
+      "source_sha256": "0de97a970a9a2297567245a7bd50b296707a6210cec7bc72f285d006455c1694",
+      "published_sha256": "0de97a970a9a2297567245a7bd50b296707a6210cec7bc72f285d006455c1694",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-0600-access-evidence.json",
+      "published_path": "docs/n3/n3-0600-access-evidence.json",
+      "source_sha256": "fc89179f23a96a55d1dcf94fd63095069be2199a6ed24f346df086ef1be8b96d",
+      "published_sha256": "fc89179f23a96a55d1dcf94fd63095069be2199a6ed24f346df086ef1be8b96d",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-0600-authorization-policy-evidence.json",
+      "published_path": "docs/n3/n3-0600-authorization-policy-evidence.json",
+      "source_sha256": "6ff9f26a85c0591c136778eae4b3c72e70b07f1a33f0b2f3ac554bbc63364fe8",
+      "published_sha256": "6ff9f26a85c0591c136778eae4b3c72e70b07f1a33f0b2f3ac554bbc63364fe8",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-0600-decoding-player-evidence.json",
+      "published_path": "docs/n3/n3-0600-decoding-player-evidence.json",
+      "source_sha256": "a72a1956e2015680971c67e98a3f2a22536505c618e8d016a06317e58d8102f8",
+      "published_sha256": "a72a1956e2015680971c67e98a3f2a22536505c618e8d016a06317e58d8102f8",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-0600-secure-debug-evidence.json",
+      "published_path": "docs/n3/n3-0600-secure-debug-evidence.json",
+      "source_sha256": "4ebf366663a586ef80ba07b94d550155f1e4783a72c5b13602206ce51e74610f",
+      "published_sha256": "4ebf366663a586ef80ba07b94d550155f1e4783a72c5b13602206ce51e74610f",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-assistant-control-evidence.json",
+      "published_path": "docs/n3/n3-assistant-control-evidence.json",
+      "source_sha256": "5d5a348d39bd4a71a23d7312d7b92238d28b9921b71850fafce5f9ed1eec7549",
+      "published_sha256": "5d5a348d39bd4a71a23d7312d7b92238d28b9921b71850fafce5f9ed1eec7549",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-command-coverage.csv",
+      "published_path": "docs/n3/n3-command-coverage.csv",
+      "source_sha256": "7ccf98ec5b7c0bbb82e297ca45430dc5219704a8d6213cf473af326f8c16f81d",
+      "published_sha256": "7ccf98ec5b7c0bbb82e297ca45430dc5219704a8d6213cf473af326f8c16f81d",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-firmware-0600-evidence.json",
+      "published_path": "docs/n3/n3-firmware-0600-evidence.json",
+      "source_sha256": "1527bc60b50e2944e9a6d91c734bd81923fb08aceb6f7dc320d06dabbf7a21b2",
+      "published_sha256": "1527bc60b50e2944e9a6d91c734bd81923fb08aceb6f7dc320d06dabbf7a21b2",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-fly-recovery-evidence.json",
+      "published_path": "docs/n3/n3-fly-recovery-evidence.json",
+      "source_sha256": "4be1d8132ebbd25a834c19b7a58c4e06570257a25a1f210a961e1a86bbbfbc64",
+      "published_sha256": "4be1d8132ebbd25a834c19b7a58c4e06570257a25a1f210a961e1a86bbbfbc64",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-host-control-evidence.json",
+      "published_path": "docs/n3/n3-host-control-evidence.json",
+      "source_sha256": "a3ef592132fab117896addd1a1c11e4632a2d29ada2e7dcc6ade395784bfab8e",
+      "published_sha256": "6bc0b0d95abe7d1952067ee0a6c6ddb71dc208851ddd67edd685c1a2804ef427",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/n3-native-source-selection-evidence.json",
+      "published_path": "docs/n3/n3-native-source-selection-evidence.json",
+      "source_sha256": "34deba6416f603d12ed6406b8803bdd79a73505153862ef1284f88f3ef6712ed",
+      "published_sha256": "92d00abd115daea61e9b8277d35b18c085668540cad9dc47c6682d2709319010",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/n3-shared-controller-evidence.json",
+      "published_path": "docs/n3/n3-shared-controller-evidence.json",
+      "source_sha256": "76ce4699e4c86e7631aa428542658e419615eb57cf4a09c2885ade3e2bdcb378",
+      "published_sha256": "76ce4699e4c86e7631aa428542658e419615eb57cf4a09c2885ade3e2bdcb378",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-source-management-evidence.json",
+      "published_path": "docs/n3/n3-source-management-evidence.json",
+      "source_sha256": "bc586ff81ce8f2288c117ac85a70c71b7360c1179e7cedcb48f9e4faa38cf97d",
+      "published_sha256": "74c943c3d4a1a02e86c8afd82417c423d1c49f3e657612edf96abe31f2e25115",
+      "adapted_for_publication": true
+    },
+    {
+      "source_path": "docs/n3-stage4-gate-evidence.json",
+      "published_path": "docs/n3/n3-stage4-gate-evidence.json",
+      "source_sha256": "538e31a09f31a046b9570cb95d85c2461a109c34aeeb1bc375dce2258afbe7d1",
+      "published_sha256": "538e31a09f31a046b9570cb95d85c2461a109c34aeeb1bc375dce2258afbe7d1",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-stock-followup-evidence.json",
+      "published_path": "docs/n3/n3-stock-followup-evidence.json",
+      "source_sha256": "3f8db24828000cb47ba11ab5c80b11f98ff8b6aed54eaa97d7f9ab8656945621",
+      "published_sha256": "3f8db24828000cb47ba11ab5c80b11f98ff8b6aed54eaa97d7f9ab8656945621",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-stock-services-evidence.json",
+      "published_path": "docs/n3/n3-stock-services-evidence.json",
+      "source_sha256": "e9440fd81efd8a168232703e4372fab5cdd6c46dd61911c227e9bec5e27f61b8",
+      "published_sha256": "e9440fd81efd8a168232703e4372fab5cdd6c46dd61911c227e9bec5e27f61b8",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-table-definitions-evidence.json",
+      "published_path": "docs/n3/n3-table-definitions-evidence.json",
+      "source_sha256": "9fa8da7942030a4ad28f2380f24abcc8745426da365262b8bf0b2d777bf266ad",
+      "published_sha256": "9fa8da7942030a4ad28f2380f24abcc8745426da365262b8bf0b2d777bf266ad",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-ui-ipc-evidence.json",
+      "published_path": "docs/n3/n3-ui-ipc-evidence.json",
+      "source_sha256": "f02d328120e2488d5ed0cea91ae654bb30f3c07182adc723fe87590323c82544",
+      "published_sha256": "f02d328120e2488d5ed0cea91ae654bb30f3c07182adc723fe87590323c82544",
+      "adapted_for_publication": false
+    },
+    {
+      "source_path": "docs/n3-usb-network-evidence.json",
+      "published_path": "docs/n3/n3-usb-network-evidence.json",
+      "source_sha256": "52338fff43d3441018819b465104ca6caeca15af99a678694e0add8f78e634c0",
+      "published_sha256": "52338fff43d3441018819b465104ca6caeca15af99a678694e0add8f78e634c0",
+      "adapted_for_publication": false
+    }
+  ]
+}

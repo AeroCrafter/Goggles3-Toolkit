@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Roadmap - what you can take next
+    url: https://github.com/AndriiShramko/shramko-goggles-link/discussions/18
+    about: Tasks with who is already on them. Say which one you take.
+  - name: Questions and ideas (Discussions)
+    url: https://github.com/AndriiShramko/shramko-goggles-link/discussions
+    about: Ask, share a setup, propose something loosely.
+  - name: Download the Windows installer
+    url: https://drony-bydgoszcz.flyreelstudio.eu/en/dji-goggles/
+    about: Ready-to-run installer for DJI Goggles 3 (Windows 10/11).

@@ -1,0 +1,102 @@
+# Gates G1-G6 + relative links on every push and pull request (scripts/gates.py).
+# G7 (build) and G8 (live goggles) are run by the lead by hand, never here.
+#
+# Decisions (t1-c stage 5, recorded in docs/wip/train-plan/t1-c-texts.md):
+# - ffmpeg for G2 comes from the Ubuntu archive (apt, signed distro package) on the ubuntu job.
+#   The windows job skips G2: no ffmpeg download in CI, so no unpinned binary to trust.
+# - G5 (ruff) runs as a separate non-blocking step until the repo has a ruff config; the base
+#   has 241 findings with ruff defaults.
+# - G6 compares with the PR base branch, or with the previous commit on a push.
+# - G3 (scripts/simulate_waiting.py) simulates the Windows USB stack (PnP data, libusb0 nodes) and
+#   runs on the windows job only: on Linux goggles_usb.Goggles.open() takes the libusb1 path,
+#   which the simulation does not fake (TypeError in _open_libusb1). pyusb is installed for it.
+# - CI fix 17: run 47154003176 lost its ubuntu job to the apt step (19 min instead of 20 s), then the
+#   20 min job limit. The apt step has its own 8 min limit (fails fast and by name), the gates step 25 min,
+#   each gate 900 s (scripts/gates.py --timeout names the hung test), the job 35 min.
+# - t3-ci (train 3): run 47283475379 ended the windows G4 at 900 s with 98 % of the tests done (the 360 site
+#   tests drive a headless browser on a software GPU there). Each gate 1800 s, the gates step 40 min, the job 50.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Release tags for the tests that compare today's code with a release (tests/released_source.py fails in CI
+      # on a missing tag). A fork made on GitHub may hold none: fetch them read-only from the main repo over public
+      # HTTPS, no token. On the main repo the tag is there and nothing runs. '+' lets our tags replace a fork's own
+      # tag of the same name (otherwise the fetch refuses and this step fails).
+      - name: Release tags (a fork may have none)
+        run: |
+          if ! git rev-parse -q --verify 'refs/tags/v1.4.0^{commit}' >/dev/null; then
+            git fetch --quiet --no-tags https://github.com/AndriiShramko/shramko-goggles-link '+refs/tags/v*:refs/tags/v*'
+          fi
+          git rev-parse -q --verify 'refs/tags/v1.4.0^{commit}' >/dev/null
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Tools
+        run: python -m pip install --disable-pip-version-check pytest==8.3.5 ruff==0.17.6 pyusb==1.2.1
+      # The five needs_upstream tests (tests/test_bridge_goggles2.py, tests/test_bridge_guard_stages.py) compare our
+      # packet templates and limits with the real goggles-bridge. They skip unless SHRAMKO_GOGGLES_BRIDGE points at
+      # a checkout. Fetch it outside the workspace at exactly the pinned commit (PINNED_COMMIT in
+      # orchestrator/bridge_goggles2.py) and fail on any difference. No device on a hosted runner; the loader
+      # checks every file against orchestrator/goggles_bridge.sha256 before it imports anything.
+      - name: goggles-bridge at the pinned commit (for the needs_upstream tests)
+        run: |
+          pin=$(python -c "import re,pathlib; print(re.search(r\"PINNED_COMMIT = '([0-9a-f]{40})'\", pathlib.Path('orchestrator/bridge_goggles2.py').read_text(encoding='utf-8')).group(1))")
+          test "$pin" = "f15306426c0ba063daec9acf4dfdcf4538f5be69"
+          git clone --quiet https://github.com/Ammaar-Alam/goggles-bridge "$RUNNER_TEMP/goggles-bridge"
+          git -C "$RUNNER_TEMP/goggles-bridge" checkout --quiet "$pin"
+          test "$(git -C "$RUNNER_TEMP/goggles-bridge" rev-parse HEAD)" = "$pin"
+          echo "SHRAMKO_GOGGLES_BRIDGE=$RUNNER_TEMP/goggles-bridge" >> "$GITHUB_ENV"
+      - name: ffmpeg (distro package)
+        if: runner.os == 'Linux'
+        timeout-minutes: 8
+        run: |
+          apt_opts='-o Acquire::Retries=3 -o Acquire::http::Timeout=30'
+          sudo apt-get update -qq $apt_opts
+          sudo apt-get install -y -qq --no-install-recommends $apt_opts ffmpeg
+          ffmpeg -version | head -1
+      - name: Base for G6
+        run: |
+          if [ -n "${{ github.base_ref }}" ]; then
+            echo "GATE_BASE=origin/${{ github.base_ref }}" >> "$GITHUB_ENV"
+          else
+            echo "GATE_BASE=HEAD~1" >> "$GITHUB_ENV"
+          fi
+      - name: Gates G1-G4, G6, links (G2 Linux only, G3 Windows only)
+        timeout-minutes: 40
+        run: |
+          skip=G5,G3
+          if [ "$RUNNER_OS" != "Linux" ]; then skip=G5,G2; fi
+          python -X utf8 scripts/gates.py --skip "$skip" --base "$GATE_BASE" --timeout 1800
+      - name: G5 ruff (non-blocking until a ruff config lands)
+        continue-on-error: true
+        run: python -X utf8 scripts/gates.py --only G5
+      - name: Gate logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-logs-${{ matrix.os }}
+          path: logs/gates/

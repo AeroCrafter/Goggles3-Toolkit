@@ -1,0 +1,25 @@
+goggles-bridge used by Shramko Goggles Link (Goggles 2 / Integra path, experimental)
+================================================================================
+
+The DJI Goggles 2 / Goggles Integra path (--experimental-bridge, orchestrator/bridge_goggles2.py)
+starts the goggles-bridge engine by Ammaar-Alam. goggles-bridge is licensed under the
+GNU General Public License version 3 only (GPL-3.0-only); the full text is in
+goggles-bridge-LICENSE.GPLv3.txt next to this file.
+
+Project:  https://github.com/Ammaar-Alam/goggles-bridge
+Pinned:   f15306426c0ba063daec9acf4dfdcf4538f5be69 (release 0.3.2, 2026-11-30), see THIRD_PARTY.md
+Source:   https://github.com/Ammaar-Alam/goggles-bridge/archive/f15306426c0ba063daec9acf4dfdcf4538f5be69.zip
+Files:    goggles_bridge/ at that commit, unmodified, as listed with their SHA-256 in goggles_bridge.sha256
+
+Source tree: these files are not copied into this repository; scripts/fetch_upstreams.ps1 fetches them
+into _upstream/goggles-bridge at the pinned commit.
+
+Installer: the single-file installer carries the files listed in goggles_bridge.sha256, unmodified,
+under goggles-bridge/ in its bundle, with that manifest. The build stops if any file differs from it,
+and the program checks every file again before it loads them. They keep their own copyright and
+licence notices.
+
+This program is licensed under AGPL-3.0-or-later. goggles-bridge is licensed under GPL-3.0 and is loaded at run time, unchanged, from the source named above. Section 13 of GPL-3.0 and section 13 of AGPL-3.0 describe how works under these two licences are combined.
+goggles-bridge stays under GPL-3.0 in the installer too; shipping it there does not change its
+licence. The corresponding source of goggles-bridge is the archive named above (or a mirror of it);
+the corresponding source of Shramko Goggles Link is its public repository. This file is not legal advice.

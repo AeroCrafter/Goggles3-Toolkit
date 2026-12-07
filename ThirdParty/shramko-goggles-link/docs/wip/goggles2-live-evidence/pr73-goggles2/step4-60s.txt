@@ -1,0 +1,22 @@
+﻿=== step 4 (Virtual Flight OPEN): --experimental-bridge --bridge-seconds=60 --no-update-check ===
+Experimental: DJI Goggles 2 / Goggles Integra path (--experimental-bridge). The goggles keep their firmware;
+  this program sends them only the Virtual Flight handshake and the picture. No head tracking on this path.
+Goggles 2 / Integra (by USB layout): 60 s picture at 100 fps, 32 Mbps, gfxcapture + nvenc. Reads the identity first; only ZV900 / ZV901 get the picture.
+DJI Goggles 2 answered (E3T ZV900 AC Jun  5 2026|10:33:04). Starting the picture...
+
+READY: the first frame was sent to the goggles (no head tracking on this path).
+Put the goggles on. Leave this window open; close it or press Ctrl+C to stop.
+
+
+sent 26.9 fps | largest frame 43 KB | oversize 0 | guard 0 | usb send p95 5.15 ms                                     
+sent 30.6 fps | largest frame 43 KB | oversize 0 | guard 0 | usb send p95 5.13 ms                                     
+sent 30.8 fps | largest frame 43 KB | oversize 0 | guard 0 | usb send p95 3.27 ms                                     
+sent 37.4 fps | largest frame 43 KB | oversize 0 | guard 0 | usb send p95 1.48 ms                                     
+sent 30.4 fps | largest frame 13 KB | oversize 0 | guard 0 | usb send p95 0.97 ms                                     
+sent 30.4 fps | largest frame 43 KB | oversize 0 | guard 0 | usb send p95 1.62 ms                                     
+sent 30.4 fps | largest frame 13 KB | oversize 0 | guard 0 | usb send p95 0.85 ms                                     
+sent 14.0 fps | largest frame 1 KB | oversize 0 | guard 0 | usb send p95 0.39 ms                                      
+sent 2.6 fps | largest frame 2 KB | oversize 0 | guard 0 | usb send p95 0.44 ms                                       
+sent 2.8 fps | largest frame 1 KB | oversize 0 | guard 0 | usb send p95 0.4 ms                                        
+sent 35.9 fps | largest frame 43 KB | oversize 0 | guard 0 | usb send p95 4.4 ms                                      
+exit=0
