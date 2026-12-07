@@ -40,7 +40,7 @@ def run(cmd: list[str], timeout: float = 1800) -> tuple[int, str]:
 
 
 def adb_ok() -> bool:
-    out = subprocess.run(["adb", "devices"], capture_output=True, text=True).stdout
+    out = subprocess.run(["adb", "devices", "-l"], capture_output=True, text=True).stdout
     return "e3t_zv902" in out
 
 

@@ -40,7 +40,7 @@ def sh(cmd: str, timeout: float = 120.0) -> str:
 
 
 def adb_ok() -> bool:
-    out = subprocess.run([ADB, "devices"], capture_output=True, text=True).stdout
+    out = subprocess.run([ADB, "devices", "-l"], capture_output=True, text=True).stdout
     return "e3t_zv902" in out
 
 
@@ -89,7 +89,7 @@ def write_canvas(cmd: str) -> None:
 def test_pattern() -> None:
     """Colour bars in the canvas format the overlay reads."""
     w, h = 640, 360
-    hdr = struct.pack("<IIIIIIiII", 0x5244534F, w, h, 1, 1, 5805, -40, 1, 60)
+    hdr = struct.pack("<IIIIIIiII", 0x5244534F, w, h, 1, 1, 5805, -40, 1, 60) + b"\x00" * 28
     row = b""
     for x in range(w):
         c = ((x * 8) % 256, (255 - x % 256), (x * 3) % 256)

@@ -52,13 +52,94 @@ typedef struct {
 } cv_hdr_t;
 
 static uint32_t g_canvas[CV_W * CV_H];
+static volatile unsigned long g_frames, g_paints;
+static void ao_log(const char *fmt, ...);
+
+/* Paint guard: some scanout runs contain pages that are not CPU-writable even
+ * though the VMA says rw; a write there raises SIGSEGV/SEGV_ACCERR.  We catch
+ * it, mark that surface bad and keep painting the others. */
+#include <setjmp.h>
+#include <signal.h>
+static sigjmp_buf g_jmp;
+static volatile sig_atomic_t g_guard, g_fault_idx;
+static int g_bad[AO_MAX_SURF];
+
+static volatile unsigned long g_fault_addr;
+
+static void ao_segv(int sig, siginfo_t *si, void *uc)
+{
+    (void)sig; (void)uc;
+    if (g_guard) { g_fault_addr = (unsigned long)(si ? si->si_addr : 0); siglongjmp(g_jmp, 1); }
+    _exit(1);
+}
+
+static void ao_install_guard(void)
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = ao_segv;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_SIGINFO | SA_NODEFER;
+    sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGBUS, &sa, NULL);
+}
 static volatile uint32_t g_canvas_seq;
 
 static uint32_t *g_surfs[AO_MAX_SURF];
 static int g_strides[AO_MAX_SURF];
+static unsigned long g_surf_base[AO_MAX_SURF], g_surf_len[AO_MAX_SURF];
 static int g_nsurf;
+
+#define AO_MAX_SEG 128
+struct ao_seg { unsigned long lo, hi; };
+static struct ao_seg g_segs[AO_MAX_SURF][AO_MAX_SEG];
+static int g_segcount[AO_MAX_SURF];
+static int g_bad_seg[AO_MAX_SURF][AO_MAX_SEG];
+
+/* Paint each scanout VMA of the surface separately, so a non-writable page
+ * disables only its own segment instead of the whole frame. */
+static void ao_paint_segments(int surf)
+{
+    unsigned long base = g_surf_base[surf];
+    int stride = g_strides[surf];
+    for (int k = 0; k < g_segcount[surf]; k++) {
+        if (g_bad_seg[surf][k]) continue;
+        unsigned long lo = g_segs[surf][k].lo, hi = g_segs[surf][k].hi;
+        if (hi <= base || lo >= base + (unsigned long)stride * AO_H) continue;
+        g_guard = 1;
+        g_fault_addr = 0;
+        int sig = sigsetjmp(g_jmp, 1);
+        if (!sig) {
+            unsigned long y0 = (lo > base) ? (lo - base) / (unsigned long)stride : 0;
+            unsigned long y1 = (hi - base + (unsigned long)stride - 1) / (unsigned long)stride;
+            if (y1 > AO_H) y1 = AO_H;
+            for (unsigned long y = y0; y < y1; y++) {
+                unsigned long rlo = base + y * (unsigned long)stride;
+                unsigned long rhi = rlo + (unsigned long)stride;
+                if (rhi > hi) rhi = hi;
+                if (rlo < lo) rlo = lo;
+                if (rhi <= rlo) continue;
+                unsigned int sy = (unsigned int)(y / 3); if (sy >= CV_H) sy = CV_H - 1;
+                const uint32_t *src = &g_canvas[sy * CV_W];
+                uint32_t *dst = (uint32_t *)rlo;
+                unsigned long rowbase = base + y * (unsigned long)stride;
+                unsigned int x0 = (rlo > rowbase) ? (unsigned int)((rlo - rowbase) / 4u) : 0u;
+                unsigned int x1 = (unsigned int)((rhi - rowbase) / 4u);
+                for (unsigned int x = x0; x < x1 && x < AO_W; x++)
+                    dst[x] = src[x / 3];
+            }
+            g_guard = 0;
+            g_paints++;
+        } else {
+            g_guard = 0;
+            g_bad_seg[surf][k] = 1;
+            ao_log("paint fault surf#%d seg#%d 0x%lx-0x%lx fault=0x%lx -> disabled",
+                   surf, k, lo, hi, g_fault_addr);
+        }
+    }
+}
+
 static volatile int g_active;
-static volatile unsigned long g_frames, g_paints;
 
 static void ao_log(const char *fmt, ...)
 {
@@ -100,6 +181,8 @@ static int ao_find_surfaces(void)
     unsigned long run_lo = 0, run_hi = 0;
     int run_ok = 0, n = 0;
     int dl = 0;
+    struct ao_seg run_segs[AO_MAX_SEG];
+    int run_nseg = 0;
     while (fgets(line, sizeof line, f)) {
         if (!strstr(line, "dmabuf") && !strstr(line, "ion") && !strstr(line, "gralloc")) continue;
         dl++;
@@ -107,16 +190,33 @@ static int ao_find_surfaces(void)
         char perms[8] = {0};
         if (sscanf(line, "%lx-%lx %7s", &lo, &hi, perms) != 3) continue;
         if (perms[0] != 'r' || perms[1] != 'w') continue;
-        if (run_ok && lo == run_hi) { run_hi = hi; continue; }
+        if (run_ok && lo == run_hi) {
+            run_hi = hi;
+            if (run_nseg < AO_MAX_SEG) { run_segs[run_nseg].lo = lo; run_segs[run_nseg].hi = hi; run_nseg++; }
+            continue;
+        }
         if (run_ok) {
             unsigned long sz = run_hi - run_lo;
             if (n < AO_MAX_SURF && sz >= AO_FRAME_LINEAR) {
                 g_surfs[n] = (uint32_t *)run_lo;
                 g_strides[n] = (sz >= AO_FRAME_STRIDE) ? 8192 : 7680;
+                g_surf_base[n] = run_lo;
+                g_surf_len[n] = sz;
+                int c = run_nseg < AO_MAX_SEG ? run_nseg : AO_MAX_SEG;
+                for (int j = 0; j < c; j++) {
+                    if (run_segs[j].lo < run_lo) run_segs[j].lo = run_lo;
+                    if (run_segs[j].hi > run_hi) run_segs[j].hi = run_hi;
+                    g_segs[n][j] = run_segs[j];
+                    g_bad_seg[n][j] = 0;
+                }
+                if (c == 0) { g_segs[n][0].lo = run_lo; g_segs[n][0].hi = run_hi; g_bad_seg[n][0] = 0; c = 1; }
+                g_segcount[n] = c;
+                ao_log("surface #%d base=%p size=0x%lx stride=%d segs=%d", n, (void *)run_lo, sz, g_strides[n], c);
                 n++;
             }
         }
         run_lo = lo; run_hi = hi; run_ok = 1;
+        run_nseg = 1; run_segs[0].lo = lo; run_segs[0].hi = hi;
     }
     if (run_ok) {
         unsigned long sz = run_hi - run_lo;
@@ -273,6 +373,7 @@ static void *ao_thread(void *arg)
 {
     (void)arg;
     ao_log("thread start pid=%d", (int)getpid());
+    ao_install_guard();
     long last_state = 0;
     while (1) {
         usleep(33000);
@@ -290,8 +391,8 @@ static void *ao_thread(void *arg)
         }
         g_frames++;
         for (int i = 0; i < g_nsurf; i++) {
-            ao_blit3x(g_surfs[i], g_strides[i]);
-            g_paints++;
+            if (g_bad[i]) continue;
+            ao_paint_segments(i);
         }
         if ((g_frames % 300) == 1) ao_log("frames=%lu paints=%lu surfaces=%d", g_frames, g_paints, g_nsurf);
     }

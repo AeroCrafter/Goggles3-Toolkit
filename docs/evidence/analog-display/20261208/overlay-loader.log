@@ -1,0 +1,35 @@
+analog-on removed: overlay OFF
+init
+back thread start
+thread start pid=9046
+analog-on: overlay ON
+surface #0 base=0x7560374000 size=0xa8c000 stride=8192 segs=3
+surface #1 base=0x756385a000 size=0xfd2000 stride=8192 segs=2
+find_surfaces: dmabuf_lines=361 surfaces=2
+frames=1 paints=5 surfaces=2
+frames=301 paints=1505 surfaces=2
+frames=601 paints=3005 surfaces=2
+frames=901 paints=4505 surfaces=2
+analog-on removed: overlay OFF
+init
+thread start pid=11089
+back thread start
+analog-on: overlay ON
+surface #0 base=0x7115f74000 size=0xa8c000 stride=8192 segs=3
+surface #1 base=0x71194b6000 size=0xfd2000 stride=8192 segs=2
+find_surfaces: dmabuf_lines=361 surfaces=2
+frames=1 paints=5 surfaces=2
+analog-on removed: overlay OFF
+analog-on: overlay ON
+analog-on removed: overlay OFF
+analog-on: overlay ON
+analog-on removed: overlay OFF
+---
+[1796662014] mods loaded: 3
+[1796662044] crash-guard: boot marked clean after 30s (frames=0)
+[1796662105] === odji-mods loader start, pid 11089 ===
+[1796662105] mod loaded: analog-overlay v0.1.0 (mod_analog_overlay.so)
+[1796662105] mod loaded: analog-switch v0.6.0 (mod_analog_switch.so)
+[1796662105] mod loaded: screencap v0.1.0 (mod_screencap.so)
+[1796662105] mods loaded: 3
+[1796662135] crash-guard: boot marked clean after 30s (frames=0)

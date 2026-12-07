@@ -51,7 +51,7 @@ def sh(cmd: str, timeout: float = 180.0) -> str:
 
 
 def devices() -> list[str]:
-    return subprocess.run([ADB, "devices"], capture_output=True, text=True).stdout.splitlines()
+    return subprocess.run([ADB, "devices", "-l"], capture_output=True, text=True).stdout.splitlines()
 
 
 def have_device() -> bool:
