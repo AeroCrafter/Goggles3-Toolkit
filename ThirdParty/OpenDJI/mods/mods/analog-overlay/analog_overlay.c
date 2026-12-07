@@ -387,7 +387,7 @@ static void *ao_back_thread(void *arg)
                 if (ev.code == 158u || ev.code == 1u) {
                     if (ev.value == 1) { down_ms = ao_now_ms(); triggered = 0; }
                     else if (ev.value == 0) {
-                        if (down_ms && ao_now_ms() - down_ms >= 300 && !triggered) {
+                        if (down_ms && ao_now_ms() - down_ms >= 50 && !triggered) {
                             triggered = 1;
                             if (ao_file_exists(AO_ON)) {
                                 unlink(AO_ON);
@@ -462,7 +462,7 @@ static int ao_init(void)
 static void ao_exit(void) { pthread_join(g_thr, NULL); }
 
 static const odji_mod_t g_mod = {
-    .name = "analog-overlay", .version = "0.1.0", .api_version = ODJI_MOD_API_VERSION,
+    .name = "analog-overlay", .version = "0.2.0", .api_version = ODJI_MOD_API_VERSION,
     .init = ao_init, .exit = ao_exit, .register_menu = NULL,
 };
 ODJI_MOD_API_EXPORT const odji_mod_t *odji_mod_entry(void) { return &g_mod; }

@@ -36,3 +36,9 @@
 ## 当前设备状态（收尾）
 - 原厂 UI 进程运行中（注入了 overlay/switch/screencap，`analog-on` 关闭，画面已恢复原厂背景）；
 - SDR daemon 已停止，Sparrow2 AP hook 仍在线（断电即恢复原厂）；SELinux 仍 permissive（断电恢复 enforcing）。
+
+## 追加（01:35）：雪花屏 + BACK 退出已验证
+- `09-snow-no-vtx.png` / `10-snow-no-vtx-frame2.png`：没有 VTX 时，眼镜全屏显示**动画雪花**
+  （连续两帧内容不同，mean≈128 std≈74，纯噪声画面），与真实模拟眼镜一致；
+- 按 BACK 后：`analog-on` 被移除、`analog.cmd` 写入 `source digital`、overlay active=0，
+  原厂显示恢复通路验证通过（`11-back-exit-state.log`）。

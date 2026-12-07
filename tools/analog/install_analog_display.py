@@ -104,7 +104,10 @@ def deploy() -> bool:
     sh(f"mkdir -p {MODS_DIR} {ODJI}/mods-risky {ODJI}/mods-off")
     for name in ("die_probe", "s2_usb3_ctl", "s2_sdr_daemon"):
         ok &= push(PREBUILT / name, f"{DEV}/{name}")
-    ok &= push(PREBUILT / "g3inject", INJECTOR)
+    injector_src = PREBUILT / "g3inject"
+    if not injector_src.is_file():
+        injector_src = REPO / "tools" / "device" / "g3inject.bin"
+    ok &= push(injector_src, INJECTOR)
     ok &= push(PREBUILT / "libodji_loader.so", LOADER)
     for mod in SAFE_MODS:
         ok &= push(PREBUILT / mod, f"{MODS_DIR}/{mod}")
