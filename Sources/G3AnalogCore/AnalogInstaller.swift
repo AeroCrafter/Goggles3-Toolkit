@@ -621,8 +621,8 @@ public final class AnalogInstaller: @unchecked Sendable {
         s.countryCode = adbShell("getprop persist.sys.country_code").output
             .trimmingCharacters(in: .whitespacesAndNewlines)
         s.fccRoots = sdRoots()
-        s.fccMarker = !adbShell("ls /data/local/tmp/odji/fcc-on 2>/dev/null").output
-            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let markerOut = adbShell("ls /data/local/tmp/odji/fcc-on /data/local/tmp/odji/force-fcc-on 2>/dev/null").output
+        s.fccMarker = markerOut.contains("fcc-on")
         let onCard = s.fccRoots.contains {
             adbShell("ls \($0)/ham_cfg_support 2>/dev/null").output
                 .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
@@ -659,8 +659,8 @@ public final class AnalogInstaller: @unchecked Sendable {
         adb(["start-server"])
         guard gogglesTransport() != nil else { return false }
         let r = on
-            ? adbShell("touch /data/local/tmp/odji/fcc-on")
-            : adbShell("rm -f /data/local/tmp/odji/fcc-on")
+            ? adbShell("touch /data/local/tmp/odji/fcc-on /data/local/tmp/odji/force-fcc-on")
+            : adbShell("rm -f /data/local/tmp/odji/fcc-on /data/local/tmp/odji/force-fcc-on")
         return r.status == 0
     }
 
