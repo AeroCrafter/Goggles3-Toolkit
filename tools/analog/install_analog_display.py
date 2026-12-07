@@ -121,13 +121,27 @@ def deploy() -> bool:
     return ok
 
 
+def die_ping() -> bool:
+    out = sh(f"{DEV}/s2_usb3_ctl ping 2>/dev/null")
+    return "PONG" in out
+
+
+def stop_daemon_gracefully() -> None:
+    watcher = REPO / "tools" / "device" / "odji_rf_stop.sh"
+    if watcher.is_file():
+        push(watcher, f"{DEV}/odji_rf_stop.sh")
+        sh(f"chmod 755 {DEV}/odji_rf_stop.sh; sh {DEV}/odji_rf_stop.sh")
+    else:
+        sh("pkill -f analog_autoshow.sh 2>/dev/null; pkill -x s2_sdr_daemon 2>/dev/null; sleep 1")
+
+
 def bringup() -> bool:
     script = SDR_DIR / "s2_ap_bringup.py"
     if not script.is_file():
         print("  bringup script missing")
         return False
     print("  Sparrow2 AP bringup (volatile; power-cycle restores stock)…")
-    sh("pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.5")
+    stop_daemon_gracefully()
     r = subprocess.run([PYTHON, str(script)], cwd=str(SDR_DIR),
                        capture_output=True, text=True, timeout=900)
     log = r.stdout + r.stderr
@@ -137,15 +151,32 @@ def bringup() -> bool:
                    ("[+]", "[+++]", "PING OK", "[!]", "FAIL", "fail"))]
     for line in interesting[-8:]:
         print("  " + line[-170:])
-    return r.returncode == 0
+    if r.returncode == 0 and die_ping():
+        return True
+    print("  bringup did not leave a live AP hook; retrying once…")
+    r = subprocess.run([PYTHON, str(script)], cwd=str(SDR_DIR),
+                       capture_output=True, text=True, timeout=900)
+    (REPO / ".build" / "analog-bringup.log").write_text(r.stdout + r.stderr, errors="replace")
+    return r.returncode == 0 and die_ping()
 
 
 def start_daemon() -> bool:
-    sh("pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.3; "
-       f"setsid {DEV}/s2_sdr_daemon --daemon >{ODJI}/sdr-daemon.log 2>&1 </dev/null & sleep 2")
-    ps = sh("ps -A 2>/dev/null | grep '[s]2_sdr_daemon'")
-    print("  daemon:", "running" if ps.strip() else "NOT running")
-    return bool(ps.strip())
+    for attempt in range(4):
+        if sh("pidof s2_sdr_daemon").strip():
+            return True
+        sh(f"rm -f {ODJI}/sdr-daemon.log; "
+           f"setsid {DEV}/s2_sdr_daemon --daemon >{ODJI}/sdr-daemon.log 2>&1 </dev/null & sleep 3")
+        if sh("pidof s2_sdr_daemon").strip():
+            print("  daemon: running")
+            return True
+        log = sh(f"tail -1 {ODJI}/sdr-daemon.log 2>/dev/null").strip()
+        print(f"  daemon start attempt {attempt + 1} failed: {log or 'no output'}")
+        if "ping failed" in log and attempt == 0:
+            print("  re-running bringup after a failed hook ping…")
+            bringup()
+            continue
+        time.sleep(3)
+    return False
 
 
 def daemon_cmd(cmd: str) -> None:
