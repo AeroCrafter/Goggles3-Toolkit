@@ -61,3 +61,27 @@ adb shell 'touch /data/local/tmp/odji/capture-on; sleep 2'
 adb shell 'cat /data/local/tmp/odji/capture.meta'
 adb shell 'cat /data/local/tmp/odji/display-hook.log | tail -20'
 ```
+
+## Static follow-up (libduml_hal.so, 2026-12-07)
+
+`duss_hal_display_push_frame` is exported by `/system/lib64/libduml_hal.so`
+(not by `libpc_display`).  Disassembly of the 48-byte wrapper at `0x1fd3c`:
+
+```
+ldr x8, [x0, #0x10]   ; display object
+ldr x9, [x8, #0x68]   ; ops vtable
+ldr x3, [x9, #0xb8]   ; push_frame slot
+br  x3                ; tail call with (handle, plane, frame_buf)
+```
+
+Related slots in the same ops vtable: acquire_plane `+0x98`, gfx_mapping_set
+`+0x198`.  A display-hook experiment interposing the *exported*
+`duss_hal_display_plane_gfx_mapping_set` / `duss_hal_display_aquire_plane`
+wrappers did **not** log anything: the stock EW UI configures the plane
+internally (inside libduml_hal), not through those exported wrappers.  The
+handle/vtable is therefore the right place to inspect: on the first active
+push, dump `handle`, `[handle+0x10]`, `[[handle+0x10]+0x68]` and the buffer,
+then patch the acquire/gfx-mapping slots if needed.
+
+The dump attempt could not run because `pushes=0` when the goggles display was
+off; it will be repeated with the display awake (or by the stock UI path).
