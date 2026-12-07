@@ -50,6 +50,14 @@ Cortex-M7 AP 上运行自研 hook，在 E3T Linux 上运行 FM-CVBS 解码守护
 状态，点 **一键安装模拟接收** 即可（载荷、`adb`、DUML 开启器都已打包进 App）；点 **恢复原厂**
 可随时回到原厂 UI。App 只要求系统自带 Python 3 用于一次性 bringup 脚本。
 
+> **fw1600 当前限制**：App 的「一键安装」通过 su 域手动启动第二个 `dji_glasses` 来加载 UI 模组；
+> 这条路径在部分启动时会 DSP/display 初始化失败（`ss_dsp_framework_init` /
+> `duss_event_create_client failed`），表现为没有 1920×1080 显示 surface，模拟 overlay 和
+> 「状态→切换→选择机型」里的 ANALOG 行不显示。SDR 接收、扫描、解码本身不受影响。
+> 把模组注入 **init 启动的原厂 UI 进程**（ptrace/frida，或 disable-verity 后在 init rc 加
+> LD_PRELOAD 包装）是下一阶段，详见 [docs/UI-INTEGRATION-PLAN.md](docs/UI-INTEGRATION-PLAN.md)
+> 和 [docs/ANALOG-UX-SPEC.md](docs/ANALOG-UX-SPEC.md)。
+
 命令行方式（等价、便于调试）：
 
 ```sh
