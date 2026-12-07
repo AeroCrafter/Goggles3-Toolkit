@@ -129,3 +129,26 @@ DuMenuItemsTransmissionMenuIndexDataSource   —— 图传菜单条目数据源
 - 选中后是否切到模拟画面；
 - 选回 O4 时是否恢复数字图传（后续在 `DuStatusMenuUavSwitchDataSource_onCommit`
   上 inline hook 写 `source digital`，v0.3 做）。
+
+
+## v0.4 — 对准用户实际打开的界面（2026-12-07 晚）
+
+用户确认：ANALOG 想出现的位置是 **「状态」→「切换」→「选择机型」**。该列表的数据源是
+`DuStatusMenuUavSwitchDataSource`（它继承了 `DuStatusMenuStatusMenuDataSource` 的
+Size/At 接口，在类 vtable 的 **slot[23]=Size、slot[24]=At**，已由探测 mod 确认）。
+
+因此 v0.4 同时 patch 两个类 vtable：
+
+| 目标 | vtable 符号 | Size/At slot |
+|---|---|---|
+| 播放器/无人机 radio-group 列表 | `__vmt_DuMenuItemsDataSourcePlayerRadioGroupMenu` | 11 / 12 |
+| **「状态→切换→选择机型」列表** | `__vmt_DuStatusMenuUavSwitchDataSource` | **23 / 24** |
+
+两个目标各自维护克隆的 ANALOG item + action；选中 ANALOG 仍写 `source analog`，
+克隆的"真实机型"行的 action 会先写 `source digital` 再调用原厂 action（切回数字图传）。
+
+**渲染前提（重要）**：手动 `setsid` 启动的第二个 dji_glasses 在本机 fw1600 上
+DSP/display 初始化失败（`ss_dsp_framework_init` / `duss_event_create_client failed`，
+无 1920×1080 显示 surface），因此 overlay 不可见、原厂列表也不会显示我们的行。
+下一步需要把 mod 注入 **init 启动的原厂 UI 进程**（ptrace/frida 动态注入，或
+disable-verity 后在 init rc 里加 LD_PRELOAD 包装），而不是替换 UI 进程。

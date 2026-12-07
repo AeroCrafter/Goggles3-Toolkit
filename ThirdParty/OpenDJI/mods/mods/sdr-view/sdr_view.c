@@ -153,24 +153,61 @@ static int sv_file_exists(const char *p)
 }
 
 /* Discover exact 1920x1080 rw-s dmabuf mappings (matches analog-menu v0.3.0 safety rule) */
-static int sv_find_surfaces(void)
+/* Debug helper: summarise dmabuf mappings so we can see why discovery fails. */
+static void sv_debug_maps(void)
 {
     FILE *f = fopen("/proc/self/maps", "r");
-    if (!f) return 0;
+    if (!f) { sv_log("debug_maps: no /proc/self/maps"); return; }
+    char line[512];
+    int total = 0, dmabuf = 0;
+    unsigned long sz0 = 0, sz1 = 0, sz2 = 0;
+    while (fgets(line, sizeof line, f)) {
+        total++;
+        if (strstr(line, "dmabuf")) {
+            unsigned long lo = 0, hi = 0;
+            if (sscanf(line, "%lx-%lx", &lo, &hi) == 2) {
+                unsigned long sz = hi - lo;
+                if (dmabuf == 0) sz0 = sz;
+                else if (dmabuf == 1) sz1 = sz;
+                else if (dmabuf == 2) sz2 = sz;
+            }
+            dmabuf++;
+        }
+    }
+    fclose(f);
+    sv_log("debug_maps: lines=%d dmabuf=%d sizes=%lx/%lx/%lx frame_bytes=%lx",
+           total, dmabuf, sz0, sz1, sz2, (unsigned long)SV_FRAME_BYTES);
+}
+
+static int sv_find_surfaces(void)
+{
+    static int call_no;
+    call_no++;
+    FILE *f = fopen("/proc/self/maps", "r");
+    if (!f) { sv_log("find_surfaces: no maps"); return 0; }
     g_nsurf = 0;
     char line[512];
-    while (fgets(line, sizeof line, f) && g_nsurf < SV_MAX_SURF) {
+    int dmabuf_lines = 0, parsed = 0, max_size = 0, last_parse_fail = 0;
+    while (fgets(line, sizeof line, f)) {
         if (!strstr(line, "dmabuf") && !strstr(line, "ion") && !strstr(line, "gralloc"))
             continue;
+        dmabuf_lines++;
         unsigned long lo = 0, hi = 0;
         char perms[8] = {0};
-        if (sscanf(line, "%lx-%lx %7s", &lo, &hi, perms) != 3) continue;
-        if (perms[0] != 'r' || perms[1] != 'w') continue;
+        if (sscanf(line, "%lx-%lx %7s", &lo, &hi, perms) != 3) { last_parse_fail = 1; continue; }
+        parsed++;
         size_t sz = (size_t)(hi - lo);
+        if ((int)sz > max_size) max_size = (int)sz;
+        if (g_nsurf >= SV_MAX_SURF) continue;
+        if (perms[0] != 'r' || perms[1] != 'w') continue;
         if (sz != SV_FRAME_BYTES) continue; /* exact 1920x1080x4 only! */
         g_surfs[g_nsurf++] = (uint32_t *)(uintptr_t)lo;
     }
     fclose(f);
+    if (g_nsurf == 0 && (call_no % 10) == 1)
+        sv_log("find_surfaces #%d: dmabuf_lines=%d parsed=%d parse_fail=%d max_size=%d want=%lu",
+               call_no, dmabuf_lines, parsed, last_parse_fail, max_size,
+               (unsigned long)SV_FRAME_BYTES);
     return g_nsurf;
 }
 
@@ -267,8 +304,11 @@ static void *sv_worker_main(void *arg)
     (void)arg;
     sleep(3); /* allow dji_glasses + display-hook to settle */
     g_repush = (int (*)(void))dlsym(RTLD_DEFAULT, "odji_display_hook_repush");
+    long tid = (long)syscall(SYS_gettid);
     int ns = sv_find_surfaces();
-    sv_log("online: surfaces=%d repush=%p", ns, (void *)g_repush);
+    sv_log("online: pid=%d ppid=%d tid=%ld surfaces=%d repush=%p",
+           (int)getpid(), (int)getppid(), tid, ns, (void *)g_repush);
+    if (ns == 0) sv_debug_maps();
 
     int evfds[2];
     evfds[0] = open("/dev/input/event0", O_RDONLY | O_NONBLOCK);
@@ -281,13 +321,23 @@ static void *sv_worker_main(void *arg)
     while (g_run) {
         sv_poll_back_longpress(evfds, 2, &back_down, &back_trig);
 
-        if (sv_file_exists(SV_DISABLE_FLAG) || sv_file_exists(SV_ANALOG_ON)) {
-            usleep(60000);
-            continue;
-        }
+        /* Surface discovery must run regardless of the overlay flags: a stale
+         * analog-on/sdr-view-off file used to skip the rescan forever, leaving
+         * surfaces=0 (and therefore no overlay) until the next UI restart. */
         if (g_nsurf == 0 && (++scan_tick % 20) == 0) {
             sv_find_surfaces();
-            if (g_nsurf > 0) { g_nsurf_seen = g_nsurf; sv_log("surfaces found=%d", g_nsurf); }
+            if (g_nsurf > 0) {
+                g_nsurf_seen = g_nsurf;
+                sv_log("surfaces found=%d", g_nsurf);
+            } else if ((scan_tick % 200) == 0) {
+                sv_log("surface rescan still 0 (maps without 1920x1080 dmabuf)");
+                sv_debug_maps();
+            }
+        }
+        if (sv_file_exists(SV_DISABLE_FLAG) || sv_file_exists(SV_ANALOG_ON)) {
+            sv_write_state();
+            usleep(60000);
+            continue;
         }
         if (g_nsurf > 0 && sv_read_canvas() == 0) {
             if ((g_canvas.hdr.mode == 1u || g_canvas.hdr.mode == 2u) &&
