@@ -140,6 +140,14 @@ final class AnalogPanelModel: ObservableObject {
     /// reliable path is a guided remove-card/write-on-Mac flow.
     func openFCCWizard() { showFCCWizard = true }
 
+    func setAnalogSwitch(_ on: Bool) {
+        guard let installer else { return }
+        deviceStatus.analogSwitch = on
+        runDeviceTool(on ? "启用原厂列表 ANALOG 行" : "关闭原厂列表 ANALOG 行") {
+            $0.setAnalogSwitch(on)
+        }
+    }
+
     /// Removable volumes currently mounted on the Mac (SD card readers etc.).
     func removableVolumes() -> [URL] {
         let keys: [URLResourceKey] = [.volumeNameKey, .volumeIsRemovableKey,
@@ -360,6 +368,20 @@ struct AnalogPanel: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .font(.callout)
+                Toggle(isOn: Binding(
+                    get: { model.deviceStatus.analogSwitch },
+                    set: { model.setAnalogSwitch($0) }
+                )) {
+                    Text("原厂列表 ANALOG 行（状态 → 切换 → 选择机型）")
+                        .font(.callout)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(model.deviceToolsBusy || !model.status.adbPresent)
+                Text("加载 mod_analog_switch：追加 ANALOG 行，选中写 source analog，选回机型写 source digital。需要注入到显示正常的 UI 进程才会显示。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Divider()
                 Label("FCC / HAM（microSD）", systemImage: "sdcard")
                     .font(.headline)

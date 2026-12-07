@@ -226,7 +226,8 @@ public final class AnalogInstaller: @unchecked Sendable {
         push(prebuiltURL.appendingPathComponent("libodji_loader.so"),
              to: "/data/local/tmp/odji/libodji_loader.so")
         for mod in ["mod_analog_menu.so", "mod_display_hook.so", "mod_input_guard.so",
-                    "mod_menu_inject.so", "mod_sdr_view.so", "mod_reverse_view.so"] {
+                    "mod_menu_inject.so", "mod_sdr_view.so", "mod_reverse_view.so",
+                    "mod_analog_switch.so"] {
             push(prebuiltURL.appendingPathComponent(mod), to: "/data/local/tmp/odji/mods/\(mod)")
         }
         let themes = resources.appendingPathComponent("themes", isDirectory: true)
@@ -566,6 +567,7 @@ public final class AnalogInstaller: @unchecked Sendable {
         public var fccPresent = false
         public var fccMarker = false
         public var countryCode = ""
+        public var analogSwitch = false
         public init() {}
         public var gpsOff: Bool { gpsKeeperPID != nil && gpsStatus == 0 }
     }
@@ -591,7 +593,24 @@ public final class AnalogInstaller: @unchecked Sendable {
                 .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         }
         s.fccPresent = s.fccMarker || onCard
+        s.analogSwitch = !adbShell("ls /data/local/tmp/odji/analog-switch-on 2>/dev/null").output
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return s
+    }
+
+    /// Flag for mod_analog_switch: append an ANALOG row to the stock
+    /// Status -> Switch -> Select aircraft list.  The mod is deployed by
+    /// install(); this only toggles its opt-in flag.
+    @discardableResult
+    public func setAnalogSwitch(_ on: Bool) -> Bool {
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return false }
+        let r = on
+            ? adbShell("touch /data/local/tmp/odji/analog-switch-on")
+            : adbShell("rm -f /data/local/tmp/odji/analog-switch-on")
+        log(on ? "已启用原厂列表 ANALOG 行（重启/重新注入 UI 后生效）。"
+               : "已关闭原厂列表 ANALOG 行。")
+        return r.status == 0
     }
 
     /// A /data marker so the app can report "FCC armed" after a reboot even
