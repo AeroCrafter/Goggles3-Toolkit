@@ -132,6 +132,7 @@ static void as_analog_action(void *user)
      * over the scanout buffers while this flag exists */
     fd = open(AS_DIR "/analog-on", O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (fd >= 0) close(fd);
+    unlink(AS_DIR "/analog-user-off");
     as_log("ANALOG row activated -> queued source analog + lock, analog-on opened");
 }
 

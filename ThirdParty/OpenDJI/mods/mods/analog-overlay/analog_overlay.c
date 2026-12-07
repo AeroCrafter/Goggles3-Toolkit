@@ -325,6 +325,47 @@ static void ao_poke_repaint(void)
     ao_log("poke repaint sent (BACK on event0)");
 }
 
+/* ---- analog-mode state helpers ---------------------------------------- */
+static volatile int g_cvbs;
+static volatile int g_last_cvbs;
+
+static void ao_read_status_cvbs(void)
+{
+    int fd = open(AO_DIR "/analog.status", O_RDONLY);
+    if (fd < 0) return;
+    char b[512];
+    ssize_t n = read(fd, b, sizeof b - 1);
+    close(fd);
+    if (n <= 0) return;
+    b[n] = 0;
+    char *p = strstr(b, "cvbs=");
+    if (p) g_cvbs = (p[5] == '1');
+}
+
+/* When the user leaves analog mode, hand the 5.8 GHz link back to the stock
+ * digital O4 path so DJI operations behave normally again. */
+static void ao_queue_digital(void)
+{
+    int fd = open(AO_DIR "/analog.cmd", O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0) { write(fd, "source digital\n", 16); close(fd); }
+    fd = open(AO_DIR "/analog-user-off", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd >= 0) close(fd);
+    ao_log("queued source digital (stock RF restored)");
+}
+
+/* animated full-screen snow, exactly what an analog goggles shows without a VTX */
+static void ao_build_snow(uint32_t frame)
+{
+    static uint32_t rng = 0x12345678u;
+    for (int i = 0; i < (int)(CV_W * CV_H); i++) {
+        rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+        uint32_t v = (rng >> 24) & 0xFFu;
+        if ((rng & 0x3FFu) < 8u) v = 0xFFu;      /* sparkle */
+        g_canvas[i] = 0xFF000000u | (v << 16) | (v << 8) | v;
+    }
+    (void)frame;
+}
+
 static void *ao_back_thread(void *arg)
 {
     (void)arg;
@@ -346,13 +387,14 @@ static void *ao_back_thread(void *arg)
                 if (ev.code == 158u || ev.code == 1u) {
                     if (ev.value == 1) { down_ms = ao_now_ms(); triggered = 0; }
                     else if (ev.value == 0) {
-                        if (down_ms && ao_now_ms() - down_ms >= 1200 && !triggered) {
+                        if (down_ms && ao_now_ms() - down_ms >= 300 && !triggered) {
                             triggered = 1;
                             if (ao_file_exists(AO_ON)) {
                                 unlink(AO_ON);
-                                ao_log("long BACK -> analog mode off");
+                                ao_log("BACK -> analog mode off");
                                 ao_poke_repaint();
-                            } else {
+                                ao_queue_digital();
+                            } else if (ao_now_ms() - down_ms >= 1200) {
                                 int fd = open(AO_ON, O_WRONLY | O_CREAT | O_TRUNC, 0666);
                                 if (fd >= 0) close(fd);
                                 int c = open(AO_DIR "/analog.cmd", O_WRONLY | O_CREAT | O_APPEND, 0666);
@@ -381,13 +423,21 @@ static void *ao_thread(void *arg)
         if (on != g_active) {
             g_active = on;
             ao_log(on ? "analog-on: overlay ON" : "analog-on removed: overlay OFF");
-            if (on && g_nsurf == 0) ao_find_surfaces();
+            if (on) {
+                if (g_nsurf == 0) ao_find_surfaces();
+            } else {
+                ao_poke_repaint();       /* let the stock UI repaint over our frames */
+                ao_queue_digital();
+            }
         }
         if (ao_now_ms() - last_state > 2000) { ao_write_state(); last_state = ao_now_ms(); }
         if (!g_active) continue;
         if (g_nsurf == 0) { if (ao_find_surfaces() == 0) continue; }
-        if (ao_read_canvas() != 0) {
-            ao_build_placeholder((uint32_t)ao_now_ms());
+        if ((g_frames % 15u) == 0u) ao_read_status_cvbs();
+        if (g_cvbs) {
+            if (ao_read_canvas() != 0) ao_build_snow(g_frames);
+        } else {
+            ao_build_snow(g_frames);   /* no VTX -> snow, like a real analog VRX */
         }
         g_frames++;
         for (int i = 0; i < g_nsurf; i++) {
