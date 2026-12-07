@@ -159,9 +159,17 @@ public final class AnalogInstaller: @unchecked Sendable {
     }
 
     private func waitForADB(timeout: TimeInterval) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
+        let start = Date()
+        let deadline = start.addingTimeInterval(timeout)
+        var restartedServer = false
         while Date() < deadline {
             if gogglesTransport() != nil { return true }
+            // After a USB re-enumeration the local adb server can be stale; restart it once.
+            if !restartedServer, Date().timeIntervalSince(start) > 8 {
+                restartedServer = true
+                adb(["kill-server"])
+                adb(["start-server"])
+            }
             Thread.sleep(forTimeInterval: 0.5)
         }
         return false
