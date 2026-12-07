@@ -60,3 +60,17 @@ python3 tools/analog/run_analog_e2e.py
 - `docs/ANALOG-DISPLAY-PATH.md`：显示通路架构/已验证项/原理；
 - `docs/ANALOG-FLASH.md`：SDR 射频/扫描/锁定/去噪细节；
 - `docs/FLASH-PLUGIN-PLAN.md`：注入方案与踩坑记录。
+
+## 追加：自动模式已武装（2026-12-08 00:55）
+
+当前眼镜已经处于"待机自动模式"（不需要你操作）：
+- Sparrow2 AP hook 在线，`s2_sdr_daemon` 运行中（analog 源，锁在扫描最强信道，`frames` 持续增长）；
+- `analog_autoshow.sh` 看门狗在跑：
+  - 没有 CVBS 锁定时每 60 秒自动重新扫频（47 信道）；
+  - 一旦扫到 **CVBS 锁定（真实模拟 VTX）**，自动打开 `analog-on` → `mod_analog_overlay`
+    立刻把解调画面全屏画到眼镜面板；
+- 你要做的只有：**给模拟 VTX 通电**（和眼镜在同一 5.8G 频道范围内即可），眼镜会自动搜索、锁定、
+  显示实时画面（戴上看即可）。
+
+注意：眼镜若断电，Sparrow2 hook 会恢复原厂（易失），需要重新跑
+`python3 tools/analog/install_analog_display.py` 恢复自动模式。

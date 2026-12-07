@@ -1,0 +1,27 @@
+link=1
+armed=0
+signal_db=-67
+temp_c=42
+frames=120
+uptime_s=79
+die=Sparrow2-USB3-5G
+air_model=Sparrow2-Internal-SDR
+air_sw=s2-ap-hook-b4
+air_hw=Sparrow2-RXDFE
+scan_mask=4024920090409249249249
+mode=1
+freq_mhz=5745
+hsync=100
+cvbs=0
+nr=1
+ant=2
+spectrum=0
+lock=1
+---
+SOURCE analog locked freq=5200MHz band=X ch=8
+SOURCE analog: scanning 47 channels...
+SCAN DONE: ch=68 hits=23 med_rms=5 best=A7(5745MHz -57dBm) mask=4024920090409249249249
+no CVBS-locked candidate found; keeping scan best
+SOURCE analog locked freq=5745MHz band=A ch=7
+00:54:27 autoshow start
+00:54:35 no lock for 6s -> queued rescan

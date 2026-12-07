@@ -17,7 +17,7 @@ LOG=$ODJI/autoshow.log
 CMD=$ODJI/analog.cmd
 ON=$ODJI/analog-on
 ST=$ODJI/analog.status
-RESCAN_EVERY=25     # seconds between rescans while no lock
+RESCAN_EVERY=60     # seconds between rescans while no lock
 lost=0
 last_rescan=0
 
