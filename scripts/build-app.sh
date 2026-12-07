@@ -36,9 +36,10 @@ shramko="$app/Contents/Resources/shramko"
 mkdir -p "$shramko"
 rsync -a --delete --exclude .git --exclude .venv \
     ThirdParty/shramko-goggles-link/ "$shramko/"
-# Ship the pyusb venv too: the launcher needs pyusb and the goggles USB layer.
+# Ship the pyusb venv too: resolve .venv/bin/python symlinks with -L, otherwise
+# codesign rejects the app bundle ("invalid destination for symbolic link").
 if [ -d ThirdParty/shramko-goggles-link/.venv ]; then
-    rsync -a --delete ThirdParty/shramko-goggles-link/.venv/ "$shramko/.venv/"
+    rsync -aL --delete ThirdParty/shramko-goggles-link/.venv/ "$shramko/.venv/"
 fi
 install -m 644 ThirdParty/OpenDJI/prebuilt/mod_*.so "$analog/prebuilt/"
 install -m 755 Packaging/gps_keeper.sh "$analog/gps_keeper.sh"
