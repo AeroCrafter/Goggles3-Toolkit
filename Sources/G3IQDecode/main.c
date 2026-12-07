@@ -78,8 +78,10 @@ int main(int argc, const char *argv[]) {
     char *suffix;
     errno = 0;
     unsigned long rate = strtoul(argv[2], &suffix, 10);
-    if (errno != 0 || *suffix != '\0' || rate < 12000000 || rate > 32000000) {
-        fputs("Expected a sample rate between 12000000 and 32000000 Hz.\n", stderr);
+    if (errno != 0 || *suffix != '\0' ||
+        rate < G3_ANALOG_MIN_SAMPLE_RATE_HZ || rate > G3_ANALOG_MAX_SAMPLE_RATE_HZ) {
+        fprintf(stderr, "Expected a sample rate between %d and %d Hz.\n",
+                G3_ANALOG_MIN_SAMPLE_RATE_HZ, G3_ANALOG_MAX_SAMPLE_RATE_HZ);
         return 2;
     }
 

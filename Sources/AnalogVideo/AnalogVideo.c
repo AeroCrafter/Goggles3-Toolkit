@@ -51,7 +51,8 @@ G3AnalogDecoder *g3_analog_create(
     G3AnalogStandard standard, uint32_t sample_rate, bool inverted,
     G3AnalogFieldHandler handler, void *context
 ) {
-    if (!handler || sample_rate < 12000000 || sample_rate > 32000000) return NULL;
+    if (!handler || sample_rate < G3_ANALOG_MIN_SAMPLE_RATE_HZ ||
+        sample_rate > G3_ANALOG_MAX_SAMPLE_RATE_HZ) return NULL;
     VideoTiming timing;
     switch (standard) {
         case G3_ANALOG_PAL:

@@ -5,6 +5,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+enum {
+    G3_ANALOG_MIN_SAMPLE_RATE_HZ = 10000000,
+    G3_ANALOG_MAX_SAMPLE_RATE_HZ = 32000000
+};
+
 typedef enum {
     G3_ANALOG_PAL,
     G3_ANALOG_NTSC

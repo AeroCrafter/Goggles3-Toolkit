@@ -26,10 +26,9 @@ private func collectField(
     capture.fields.append(Array(UnsafeBufferPointer(start: luma, count: width * height)))
 }
 
-@Test(arguments: Television.allCases)
-private func recoversRealLineAndFieldTimingFromFM(_ tv: Television) throws {
+@Test(arguments: Television.allCases, [UInt32(10_000_000), UInt32(20_000_000)])
+private func recoversRealLineAndFieldTimingFromFM(_ tv: Television, rate: UInt32) throws {
     let capture = FieldCapture()
-    let rate: UInt32 = 20_000_000
     let inverted = tv == .ntsc
     let instance = g3_analog_create(
         tv.standard, rate, inverted, collectField, Unmanaged.passUnretained(capture).toOpaque()
