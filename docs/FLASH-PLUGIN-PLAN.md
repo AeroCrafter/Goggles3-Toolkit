@@ -66,3 +66,34 @@ tools/flash/uninstall_plugin.sh   # 恢复 dji_glasses.rc.orig，删除 /system/
 ## 等待用户确认
 
 刷入需要关闭 dm-verity（设备状态改变，可恢复）。用户同意后执行。
+
+
+## 2026-12-07 深夜：路线修正（/system 刷入被 bootloader 堵死 → natartos 式注入）
+
+实测：
+- `adb disable-verity` 在本机 bootloader 上**不生效**：重启后 `ro.boot.veritymode` 仍是
+  `enforcing`，`/system` 依旧只读（没有标准 vbmeta，`adb remount` 失败）。
+- 直接 ptrace attach 原厂 UI 在 enforcing 下被 SELinux 拒绝（rc=-13）。
+
+开源参考 [shramko-goggles-link](https://github.com/AndriiShramko/shramko-goggles-link)
+（AGPL-3.0，G3 fw 01.00.1400 实测 ~100fps）的注入方式其实是：
+
+1. **用 /dev/mem 把内核 `selinux_state.enforcing` 写 0**（临时 permissive，重启即恢复）；
+2. `mount -o rw,remount /vendor`（vendor 是普通 ext4，不是 dm-verity）；把
+   loader/mods 放到 `/vendor/natartos/`（我们放 `/data/local/tmp/odji` 也一样）；
+3. **停 init 服务 → 用 shell 循环带 LD_PRELOAD 重启 dji_glasses**（`inject.sh`），mods 跑在
+   正常初始化的 UI 进程里；
+4. permissive 下这个手动启动的 UI 显示/ DSP 初始化正常（enforcing 下会失败）。
+5. 画面叠加用 `fb_shared` 共享内存 + overlay hook（natartos 的方案）。
+
+我们对应的实现：
+- `tools/device/selinux_permissive.py`：扫描 /dev/mem 找 fw1600 的 selinux_state
+  （结构匹配：enforcing 字节 + policycap + 两个内核指针），确认唯一候选后写 0，
+  并校验 readback/getenforce；`--restore` 恢复。
+- `tools/device/odji_inject.sh`：停服务 + LD_PRELOAD respawn 原厂 `dji_glasses`
+  （崩溃 5 次放弃），日志 `odji_inject.log`。
+- 验证界面：`mod_display_hook` 的 `capture-on` 会把手上的 display 帧 dump 到
+  `/data/local/tmp/odji/capture.argb`，可以直接 adb pull 到 Mac 看眼镜画面
+  （不依赖 OTG 投屏）。
+
+这套不写 /system、不改分区；permissive 写内核内存有风险但**断电重启即完全恢复**。
