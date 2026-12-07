@@ -27,6 +27,7 @@
 #define SYS_lseek      62
 #define SYS_process_vm_readv 270
 #define SYS_mmap 222
+#define SYS_nanosleep 101
 
 #define AT_FDCWD (-100)
 #define O_RDONLY 0
@@ -153,6 +154,17 @@ static int set_regs(int pid, struct regs *r)
     return (int)sys4(SYS_ptrace, PTRACE_SETREGSET, pid, NT_PRSTATUS, &v);
 }
 
+static int wait_timeout(int pid, int *status, int timeout_ms)
+{
+    struct { long sec, nsec; } ts = { 0, 20 * 1000 * 1000 };  /* 20 ms */
+    for (int i = 0; i < timeout_ms / 20; i++) {
+        long r = sys4(SYS_wait4, pid, status, 1 /*WNOHANG*/, 0);
+        if (r == pid) return 0;
+        sys2(SYS_nanosleep, &ts, 0);
+    }
+    return -1;
+}
+
 static long remote_call(int pid, unsigned long fn, long a0, long a1, long a2, long a3, long a4, long a5)
 {
     struct regs r, save;
@@ -165,8 +177,18 @@ static long remote_call(int pid, unsigned long fn, long a0, long a1, long a2, lo
     long s1 = set_regs(pid, &r);
     long s2 = sys4(SYS_ptrace, PTRACE_CONT, pid, 0, 0);
     int status = 0;
-    sys4(SYS_wait4, pid, &status, 0, 0);
     if (s1 < 0 || s2 < 0) { puts_("remote_call setregs/cont failed\n"); return -1; }
+    if (wait_timeout(pid, &status, 5000) != 0) {
+        /* The remote call did not return (e.g. the loader construction blocked).
+         * Stop the thread again and restore its registers so we never leave the
+         * target permanently stopped — that would freeze the UI and hang adbd. */
+        puts_("remote_call TIMEOUT; interrupting and restoring\n");
+        sys4(SYS_ptrace, PTRACE_INTERRUPT, pid, 0, 0);
+        int st2 = 0;
+        wait_timeout(pid, &st2, 2000);
+        set_regs(pid, &save);
+        return -2;
+    }
     struct regs out;
     long ret = -1;
     if (get_regs(pid, &out) >= 0) ret = (long)out.x[0];
