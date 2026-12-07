@@ -5,8 +5,12 @@
 ## 投屏
 
 1. 打开 `dist/Goggles3 Toolkit.app`，用 USB 数据线连接已开机的 Goggles 3。如果 DJI Assistant 2 正占用 USB，在它空闲时退出。
-2. 在眼镜里进入 **设置 → 关于 → OTG 有线连接**，从快捷菜单开启 **通过 Wi-Fi 分享图传画面至移动设备**。该开关也启用 App 使用的 USB 视频通路。
-3. 点击 **开始投屏**。没有连接飞行器时，可在 **设置 → 相机 → 高级相机设置** 开启 **实景画面录制**，分享眼镜画面。
+2. **5D 按键向后推**打开快捷菜单（不是 Settings），选 **Share Liveview to Mobile Device via Wi-Fi / 通过 Wi-Fi 分享图传画面至移动设备**，开启或 Join。该开关启用 App 使用的视频分享。
+3. 没有连接飞行器时，进 **设置 → 相机 → 高级相机设置**，打开 **Camera View Recording / 实景画面录制**，这样眼镜自己的画面会被分享。
+4. 让 PC 识别眼镜：进 **设置 → 关于 → OTG Wired Connection / OTG 有线连接** 模式（部分固件会显示为 USB 模式选择）。
+5. 点击 **开始投屏**。
+
+> 频道菜单不在 Settings 里：主菜单 → **Transmission / 图传** → **Pilot** → Channel Mode → Manual。FCC 下 40/60 MHz 应有 3 个频道。官方手册参考：[Goggles 3 User Manual](https://dl.djicdn.com/downloads/DJI_Goggles_3/DJI_Goggles_3_User_Manual_EN.pdf)。
 
 点击 **全屏** 只显示画面和退出控件，可按 Esc 退出。
 
