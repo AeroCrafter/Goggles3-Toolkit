@@ -269,7 +269,12 @@ def main() -> int:
         print("[4/6] SDR bringup: skipped")
     if not args.no_daemon:
         print("[5/6] SDR daemon")
+        watcher = REPO / "tools" / "device" / "analog_autoshow.sh"
+        if watcher.is_file():
+            push(watcher, f"{DEV}/analog_autoshow.sh")
         if start_daemon():
+            sh(f"chmod 755 {DEV}/analog_autoshow.sh; pkill -f analog_autoshow.sh 2>/dev/null; "
+               f"setsid sh {DEV}/analog_autoshow.sh >/dev/null 2>&1 </dev/null &")
             daemon_cmd("source analog")
             daemon_cmd("scan")
             time.sleep(2)
