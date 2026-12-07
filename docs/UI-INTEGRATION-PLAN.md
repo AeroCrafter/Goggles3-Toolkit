@@ -102,3 +102,30 @@ DuMenuItemsTransmissionMenuIndexDataSource   —— 图传菜单条目数据源
    `source digital`，然后继续原函数 → 用户选回 O4/O4 Pro 时自动恢复。
 3. 在眼镜 "设置/状态菜单 → 切换无人机" 列表里验证：应出现 ANALOG 行；选中出模拟画面
    （无 VTX 时是频谱/雪花），选回 O4 恢复数字。
+
+
+## mod_analog_switch v0.2 — "ANALOG" 行实现（2026-12-07）
+
+文件：`ThirdParty/OpenDJI/mods/mods/analog-switch/analog_switch.c`（flag 开启：
+`touch /data/local/tmp/odji/analog-switch-on`；否则只写一行 disabled 日志，不 patch）。
+
+实现（复用 menu-inject 的 vtable patch 手法）：
+
+1. 解析 `__vmt_DuMenuItemsDataSourcePlayerRadioGroupMenu`（这是"选择无人机/图传"列表的数据源，
+   其 [11]=Size、[12]=At 已由探测 mod 在 fw1600 上确认）。
+2. mprotect 后把 [11]/[12] 换成 `wrap_size`/`wrap_at`：
+   - `wrap_size(ds)`：首次调用时记录实例并准备 item，返回原 Size+1；
+   - `wrap_at(ds, i)`：`i < 原Size` 走原函数；`i == 原Size` 返回克隆的 "ANALOG" 菜单项。
+3. item 克隆自列表第一行（template），沿用 menu-inject 的 256 字节布局：
+   `[4]` action 对象、`[5]` action 方法、`[16]` 标题、`[17]` 副标题；
+   标题用 `EwNewStringAnsi("ANALOG")`，副标题 "FPV"。
+4. 选中 ANALOG → 我们的 action 追加 `source analog` 到 `analog.cmd` →
+   daemon 扫台（逐个验证 CVBS）→ 锁频 → sdr-view 叠加模拟画面。
+5. 日志：`/data/local/tmp/odji/analog-switch.log`（vtable patch、每次 Size/At 调用、
+   item 返回、action 触发）。
+
+待验证（需要人在眼镜前点开"切换无人机"菜单）：
+- ANALOG 行是否出现在 O4 Pro/O4 列表下；
+- 选中后是否切到模拟画面；
+- 选回 O4 时是否恢复数字图传（后续在 `DuStatusMenuUavSwitchDataSource_onCommit`
+  上 inline hook 写 `source digital`，v0.3 做）。

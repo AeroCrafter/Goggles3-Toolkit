@@ -1,0 +1,4 @@
+22:41:21 daemon status: mode=1 freq=5564 nr=1 ant=2 lock=1
+22:41:21 scanning 47 channels and locking the strongest (source analog)…
+22:41:21 locked: mode=1 freq=5564 signal=-67 dBm lock=1
+22:41:21 mode=1 freq=5564 sig=-67 dBm cvbs=0 ant=2

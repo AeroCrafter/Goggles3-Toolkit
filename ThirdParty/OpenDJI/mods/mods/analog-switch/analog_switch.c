@@ -1,13 +1,23 @@
 /*
- * mod_analog_switch — stock-UI integration for the analog FPV source.
+ * mod_analog_switch — add an "ANALOG" row to the goggles' stock video-source
+ * (player / UAV switch) list, so the user keeps the original DJI operation:
  *
- * Stage 1 (this file): read-only probe. Resolves the exported EW class
- * vtables and function symbols that make up the goggles' "switch/select
- * drone" (UAV switch) menu and logs which vtable slot holds which exported
- * method. No patching, no crash risk — used to map the layout on fw 1600.
+ *   Settings/status menu -> switch drone (O4 Pro / O4 list) -> ANALOG
  *
- * Gated by /data/local/tmp/odji/analog-switch-on (persistent flag); without
- * it the mod only logs that it is disabled.
+ * Selected -> writes "source analog" to /data/local/tmp/odji/analog.cmd, which
+ * makes s2_sdr_daemon scan, verify and lock an analog channel; the decoded
+ * picture is shown by mod_sdr_view (same overlay mechanism that already
+ * displays the analog UI).
+ *
+ * Technique: class-vtable patch of __vmt_DuMenuItemsDataSourcePlayerRadioGroupMenu
+ *   [11] Size   -> orig + 1
+ *   [12] At     -> index 0..orig-1 = original item, index orig = cloned
+ *                  "ANALOG" item with our own activation action.
+ * Same pattern as mod_menu-inject (MIT).
+ *
+ * Opt-in via /data/local/tmp/odji/analog-switch-on; fully read-only otherwise
+ * (only vtable slots are patched, no /system writes, no frame suppression).
+ * Logs to /data/local/tmp/odji/analog-switch.log.
  *
  * MIT licensed, part of Goggles3-Toolkit (no vendor code copied).
  */
@@ -18,17 +28,38 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <dlfcn.h>
 #include <pthread.h>
+#include <sys/mman.h>
 
 #include "../../api.h"
 
-#define AS_DIR  "/data/local/tmp/odji"
-#define AS_LOG  AS_DIR "/analog-switch.log"
-#define AS_FLAG AS_DIR "/analog-switch-on"
+#define AS_DIR   "/data/local/tmp/odji"
+#define AS_LOG   AS_DIR "/analog-switch.log"
+#define AS_FLAG  AS_DIR "/analog-switch-on"
+#define AS_CMD   AS_DIR "/analog.cmd"
+
+#define SLOT_SIZE 11
+#define SLOT_AT   12
+
+typedef int   (*fn_size)(void *);
+typedef void *(*fn_at)(void *, int);
+typedef void  (*fn_voidp)(void *);
 
 static volatile int g_run;
+static int g_patched;
+static void **g_vmt;
+static fn_size g_orig_size;
+static fn_at   g_orig_at;
+static void   *g_ds;                 /* the data source instance we extend */
+static unsigned char g_item[256] __attribute__((aligned(8)));
+static unsigned char g_act[64] __attribute__((aligned(8)));
+static int g_item_ready;
+static int g_action_id;
+static volatile unsigned long g_size_calls, g_at_calls;
 
+/* ---------- tiny logger ---------- */
 static void as_log(const char *fmt, ...)
 {
     FILE *f = fopen(AS_LOG, "a");
@@ -51,116 +82,121 @@ static int as_is_ui(void)
     return strstr(comm, "dji_glasses") != NULL;
 }
 
-static const char *const CAND_VTABLES[] = {
-    "__vmt_DuStatusMenuUavSwitchDataSource",
-    "__vmt_DuStatusMenuUavSwitchItemMenuDataSource",
-    "__vmt_DuStatusMenuUavSwitchItemProvider",
-    "__vmt_DuStatusMenuUavSwitchButton",
-    "__vmt_DuStatusMenuUavSwitchIndexedImageMenuItem",
-    "__vmt_DuMenuItemsDataSourcePlayerRadioGroupMenu",
-    "__vmt_DuMenuItemsDataSourceAudienceRadioGroupMenu",
-    "__vmt_DuStatusMenuStatusMenuDataSource",
-    "__vmt_MxBindableBaseRadioGroupMenuItem",
-    "__vmt_DuThemedControlsRadioGroupMenuItem",
-    "__vmt_MxBindableAbstractMenu",
-    "__vmt_MxBindableAbstractDataSource",
-    NULL
-};
-
-static const char *const CAND_METHODS[] = {
-    "DuMenuItemsDataSourcePlayerRadioGroupMenu_Size",
-    "DuMenuItemsDataSourcePlayerRadioGroupMenu_At",
-    "DuMenuItemsDataSourcePlayerRadioGroupMenu_onEvent",
-    "DuMenuItemsDataSourcePlayerRadioGroupMenu__Init",
-    "DuMenuItemsDataSourceAudienceRadioGroupMenu_Size",
-    "DuMenuItemsDataSourceAudienceRadioGroupMenu_At",
-    "DuStatusMenuUavSwitchDataSource_onPopUpUavSwitchMenu",
-    "DuStatusMenuUavSwitchDataSource_onCommit",
-    "DuStatusMenuUavSwitchDataSource_OnGetToSetUavType",
-    "DuStatusMenuUavSwitchDataSource_OnSetToSetUavType",
-    "DuStatusMenuUavSwitchDataSource_getIndexOfUAVTypeInLUT",
-    "DuStatusMenuUavSwitchDataSource_ConfigLUT",
-    "DuStatusMenuUavSwitchItemMenuDataSource_Size",
-    "DuStatusMenuUavSwitchItemMenuDataSource_At",
-    "DuStatusMenuUavSwitchItemMenuDataSource__ReInit",
-    "DuStatusMenuUavSwitchItemProvider__Init",
-    "DuStatusMenuUavSwitchRadioGroupMenuItem__Init",
-    "DuStatusMenuUavSwitchDataSource_DismissCurrentMenu",
-    "DuStatusMenuUavSwitchButton_activateAction",
-    "DuStatusMenuStatusMenuDataSource_Size",
-    "DuStatusMenuStatusMenuDataSource_At",
-    "MxBindableAbstractMenu_Reload",
-    "EwNewStringAnsi",
-    "CoreVerticalList_OnSetNoOfItems",
-    NULL
-};
-
-struct sym_ent { const char *name; void *addr; };
-
-static int as_resolve(const char *const *names, struct sym_ent *ents)
+/* ---------- activation action ---------- */
+static void as_action(void *obj)
 {
-    int ok = 0;
-    for (int i = 0; names[i]; i++) {
-        ents[i].name = names[i];
-        ents[i].addr = dlsym((void *)0, names[i]);
-        if (ents[i].addr) ok++;
+    (void)obj;
+    int fd = open(AS_CMD, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0) {
+        write(fd, "source analog\n", 14);
+        close(fd);
     }
-    ents[0].name = names[0];
-    return ok;
+    as_log("ANALOG row activated -> queued 'source analog'");
 }
 
-static void as_probe(void)
+/* ---------- item construction (same layout as menu-inject) ---------- */
+static int as_build_item(void *ds)
 {
-    struct sym_ent methods[64] = {{0}};
-    struct sym_ent vt[16] = {{0}};
-    int nm = as_resolve(CAND_METHODS, methods);
-    int nv = as_resolve(CAND_VTABLES, vt);
-    if (!nm) return;
-    as_log("=== analog-switch probe: methods=%d vtables=%d ===", nm, nv);
-    for (int i = 0; methods[i].name; i++)
-        as_log("sym %-56s %p", methods[i].name, methods[i].addr);
-    for (int i = 0; vt[i].name; i++)
-        as_log("vmt %-56s %p", vt[i].name, vt[i].addr);
-    Dl_info li;
-    unsigned long base = 0;
-    if (dladdr((void *)methods[17].addr /* EwNewStringAnsi */, &li) && li.dli_fbase)
-        base = (unsigned long)li.dli_fbase;
-    as_log("libew_base=%p", (void *)base);
-    as_log("--- vtable slot scan (slot: offset) ---");
-    for (int i = 0; vt[i].name; i++) {
-        if (!vt[i].addr) continue;
-        void **v = (void **)vt[i].addr;
-        for (int s = 0; s < 200; s++) {
-            void *p = v[s];
-            if (!p) continue;
-            if (base) as_log("vtoff %s [%d] = +0x%lx", vt[i].name, s,
-                             (unsigned long)p - base);
-            const char *hit = "?";
-            for (int m = 0; methods[m].name; m++) {
-                if (methods[m].addr == p) { hit = methods[m].name; break; }
+    if (g_item_ready || !g_orig_at || !g_orig_size) return g_item_ready;
+    int n = g_orig_size(ds);
+    if (n < 1) { as_log("build_item: data source empty"); return 0; }
+    void *tmpl = g_orig_at(ds, 0);
+    if (!tmpl) { as_log("build_item: template item null"); return 0; }
+    unsigned long *tp = (unsigned long *)tmpl;
+
+    if (tp[4]) memcpy(g_act, (void *)tp[4], sizeof g_act);
+    else memset(g_act, 0, sizeof g_act);
+    ((unsigned long *)g_act)[4] = (unsigned long)&g_action_id;
+    ((unsigned long *)g_act)[5] = (unsigned long)as_action;
+
+    memcpy(g_item, tmpl, sizeof g_item);
+    unsigned long *d = (unsigned long *)g_item;
+    d[4] = (unsigned long)g_act;
+    if (tp[5]) d[5] = tp[5];
+
+    void *title = dlsym((void *)0, "EwNewStringAnsi");
+    void *sub   = NULL;
+    if (title) {
+        title = ((void *(*)(const char *))title)("ANALOG");
+        sub = ((void *(*)(const char *))dlsym((void *)0, "EwNewStringAnsi"))("FPV");
+    }
+    if (!title) { as_log("build_item: EwNewStringAnsi missing"); return 0; }
+    d[16] = (unsigned long)title;
+    d[17] = sub ? (unsigned long)sub : 0;
+    g_item_ready = 1;
+    as_log("item ready (template size=%d)", n);
+    return 1;
+}
+
+/* ---------- wrappers ---------- */
+static int wrap_size(void *ds)
+{
+    if (!g_orig_size) return 0;
+    g_size_calls++;
+    if (!g_ds) {
+        g_ds = ds;
+        as_log("wrap_size: first ds=%p size=%d", ds, g_orig_size(ds));
+        as_build_item(ds);
+    }
+    int n = g_orig_size(ds);
+    return (ds == g_ds) ? n + 1 : n;
+}
+
+static void *wrap_at(void *ds, int index)
+{
+    if (!g_orig_at) return NULL;
+    g_at_calls++;
+    if (ds == g_ds) {
+        int n = g_orig_size ? g_orig_size(ds) : 0;
+        if (index == n) {
+            if (!g_item_ready) as_build_item(ds);
+            if (g_item_ready) {
+                as_log("wrap_at: returning ANALOG item at %d (size=%d calls=%lu/%lu)",
+                       index, n, g_size_calls, g_at_calls);
+                return g_item;
             }
-            if (strcmp(hit, "?") != 0)
-                as_log("vt %s slot[%d] = %p -> %s", vt[i].name, s, p, hit);
         }
+        if (index >= 0 && index < n) return g_orig_at(ds, index);
+        return NULL;
     }
-    as_log("=== probe done ===");
+    return g_orig_at(ds, index);
 }
 
+/* ---------- patch ---------- */
+static int as_patch(void)
+{
+    void *vmt = dlsym((void *)0, "__vmt_DuMenuItemsDataSourcePlayerRadioGroupMenu");
+    if (!vmt) { as_log("vtable not found"); return 0; }
+    g_vmt = (void **)vmt;
+    void *s = g_vmt[SLOT_SIZE];
+    void *a = g_vmt[SLOT_AT];
+    if (!s || !a) { as_log("Size/At slots null (%p/%p)", s, a); return 0; }
+    g_orig_size = (fn_size)s;
+    g_orig_at = (fn_at)a;
+    unsigned long page = (unsigned long)&g_vmt[SLOT_SIZE] & ~4095UL;
+    if (mprotect((void *)page, 16384, PROT_READ | PROT_WRITE) != 0) {
+        as_log("mprotect failed"); return 0;
+    }
+    g_vmt[SLOT_SIZE] = (void *)wrap_size;
+    g_vmt[SLOT_AT]   = (void *)wrap_at;
+    mprotect((void *)page, 16384, PROT_READ);
+    g_patched = 1;
+    as_log("vtable patched vmt=%p size=%p at=%p", vmt, s, a);
+    return 1;
+}
+
+/* ---------- late thread ---------- */
 static void *as_thread(void *arg)
 {
     (void)arg;
     as_log("late thread started (pid %d)", (int)getpid());
     for (int i = 0; i < 200 && g_run; i++) {
         usleep(250000);
+        if (!dlsym((void *)0, "MxBindableAbstractMenu_Reload")) continue;
         if (!dlsym((void *)0, "EwNewStringAnsi")) continue;
-        if (!dlsym((void *)0, "__vmt_DuStatusMenuUavSwitchDataSource")) {
-            if (i % 20 == 0) as_log("waiting for EW symbols (tick %d)", i);
-            continue;
-        }
-        as_probe();
-        return NULL;
+        if (as_patch()) return NULL;
     }
-    as_log("probe timeout");
+    as_log("patch timeout");
     return NULL;
 }
 
@@ -182,7 +218,7 @@ static void as_exit(void)
 
 static const odji_mod_t g_mod = {
     .name = "analog-switch",
-    .version = "0.1.0-probe",
+    .version = "0.2.0",
     .api_version = ODJI_MOD_API_VERSION,
     .init = as_init,
     .exit = as_exit,
