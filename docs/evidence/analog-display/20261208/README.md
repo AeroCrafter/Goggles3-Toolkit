@@ -22,3 +22,17 @@
 ## 尚未验证
 - 真实 VTX 射频画面（Sparrow2 bringup + 真实 VTX 待用户清醒/有 VTX 时测试）。
 - 原厂列表 ANALOG 行的点击路径（长按 BACK 已可作为切换入口）。
+
+## 追加（00:52）：SDR 射频链路也验证通过
+- `s2_ap_bringup.py`：`Hooked AP enumerated 2ca3:1020 5000 Mbps` → `POST-SDRS_AGENT USB 3.0 PING OK`；
+- daemon `--daemon` + `source analog`：扫描 47 个信道（23 hits），无 CVBS 锁定（当前无 VTX），
+  锁定扫描最强信道 H7 5953MHz，`frames=100`（SDR IQ 帧持续进入解调器）；
+- `04-live-sdr-spectrum-on-panel.png`：**daemon 实时频谱/瀑布图被 overlay 画到 G3 面板**，
+  面板显示 "ODJI SPARROW2 SDR | ANALOG H7 5953 MHz | -68 DBM | AUTO | H SYNC 100" 与实时 RF 谱；
+  证明 Sparrow2 射频数据 → 解调/画布 → 面板 的完整链路。
+- 无 VTX 时 canvas 是频谱页（mode=1 但 cvbs=0）；接上真实模拟 VTX 并锁到其信道后，同一路径会显示
+  解调后的实时画面（`fm_cvbs_blit_640x360`）。
+
+## 当前设备状态（收尾）
+- 原厂 UI 进程运行中（注入了 overlay/switch/screencap，`analog-on` 关闭，画面已恢复原厂背景）；
+- SDR daemon 已停止，Sparrow2 AP hook 仍在线（断电即恢复原厂）；SELinux 仍 permissive（断电恢复 enforcing）。

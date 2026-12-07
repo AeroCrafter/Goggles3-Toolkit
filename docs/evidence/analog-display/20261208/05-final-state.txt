@@ -1,0 +1,4 @@
+--- final ---
+11089
+root         15251     1    7520   7252 usb_start_wait_urb  0 D s2_sdr_daemon
+surfaces=2 active=0 frames=276 paints=1380 seq=153

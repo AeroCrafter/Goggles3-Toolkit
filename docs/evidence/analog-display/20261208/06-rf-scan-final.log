@@ -1,0 +1,25 @@
+s2_sdr_daemon online (Sparrow2 USB3 5GHz SDR <-> ODJI analog-menu)
+SOURCE analog: scanning 47 channels...
+SCAN DONE: ch=68 hits=23 med_rms=5 best=H7(5953MHz -61dBm) mask=8049248020902492492492
+no CVBS-locked candidate found; keeping scan best
+SOURCE analog locked freq=5953MHz band=H ch=7
+---status---
+link=1
+armed=0
+signal_db=-68
+temp_c=42
+frames=176
+uptime_s=89
+die=Sparrow2-USB3-5G
+air_model=Sparrow2-Internal-SDR
+air_sw=s2-ap-hook-b4
+air_hw=Sparrow2-RXDFE
+scan_mask=8049248020902492492492
+mode=1
+freq_mhz=5953
+hsync=100
+cvbs=0
+nr=1
+ant=2
+spectrum=0
+lock=1
