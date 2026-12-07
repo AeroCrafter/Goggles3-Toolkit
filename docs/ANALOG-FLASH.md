@@ -23,6 +23,7 @@
 | 47 通道扫描 | 47 通道完整结果（含环境 5.8G 信号命中） | `docs/evidence/scan-results.txt` |
 | 实时显示 | 640×360 ARGB 频谱/瀑布/解调画面 | `docs/evidence/sdr-canvas-5820.png` |
 | UI 模组 | `dji_glasses` 内 5/5 mod loaded | `docs/evidence/loader-mods.txt` |
+| App 一键安装 | App 面板点「一键安装模拟接收」两轮均成功（含一次完整重刷 + UI 重注入） | `docs/evidence/app-analog-panel.png` |
 | 守护进程 | `link=1 signal_db=-67 frames=>0` 持续更新 | `docs/evidence/analog-status.txt` |
 
 > 环境里目前能收到的是 5.8 GHz 宽带信号（Wi-Fi/O4 类）；**要验证“模拟图传出画面”，需要把模拟 VTX 上电**，
@@ -59,7 +60,7 @@ recon/venv/bin/python tools/analog/g3_analog_flash.py --duml-only
   mods loaded in dji_glasses: 5/5
 ```
 
-### 2.1 App 内一键安装（推荐）
+### 2.1 App 内一键安装（推荐，已实测两次）
 
 `bash scripts/build-app.sh` 生成的 `dist/Goggles3 Toolkit.app` 已经内置整条流水线：载荷、`adb`、
 原生 DUML 开启器都在 `Contents/Resources/analog/` 里，不需要另外安装依赖：

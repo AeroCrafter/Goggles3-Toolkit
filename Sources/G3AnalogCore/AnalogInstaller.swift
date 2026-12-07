@@ -234,6 +234,11 @@ public final class AnalogInstaller: @unchecked Sendable {
         }
         let text = String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return "" }
+        // Drop raw Sparrow2 UART chatter; keep the bringup script's step lines.
+        let noise = ["{dwc3", "{main entr}", "{odji_sdr}", "{hdvt", "{local_cmd}",
+                     "{dev_mgr", "{cp_role", "{sdr_", "vendor request error",
+                     "usbd_", "usb_conn_cb", "SDRAP", "dof", "ucom"]
+        if text.hasPrefix("<") || noise.contains(where: { text.contains($0) }) { return "" }
         let printable = text.unicodeScalars.filter { $0.value >= 0x20 && $0.value < 0x7F }.count
         guard printable * 4 >= text.unicodeScalars.count * 3 else { return "" }
         return text.count > 220 ? String(text.prefix(220)) + "…" : text

@@ -8,7 +8,7 @@ struct ToolkitApp: App {
 
     var body: some Scene {
         Window("Goggles3 Toolkit", id: "preview") {
-            ToolkitView(model: delegate.model)
+            ToolkitView(model: delegate.model, analog: delegate.analog)
                 .frame(minWidth: 820, minHeight: 488)
                 .task {
                     while !Task.isCancelled {
@@ -19,12 +19,24 @@ struct ToolkitApp: App {
                 .onDisappear { delegate.model.stop() }
         }
         .defaultSize(width: 1080, height: 650)
+        .commands {
+            CommandMenu("模拟接收") {
+                Button("一键安装模拟接收") { delegate.analog.install() }
+                    .keyboardShortcut("a", modifiers: [.command, .shift])
+                Button("恢复原厂界面") { delegate.analog.restore() }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                Divider()
+                Button("刷新状态") { delegate.analog.refreshStatus() }
+                    .keyboardShortcut("r", modifiers: [.command])
+            }
+        }
     }
 }
 
 @MainActor
 final class ToolkitDelegate: NSObject, NSApplicationDelegate {
     let model = PreviewModel()
+    let analog = AnalogPanelModel()
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
@@ -38,7 +50,7 @@ final class ToolkitDelegate: NSObject, NSApplicationDelegate {
 
 private struct ToolkitView: View {
     let model: PreviewModel
-    @StateObject private var analog = AnalogPanelModel()
+    @ObservedObject var analog: AnalogPanelModel
     @State private var fullScreen = false
 
     private let accent = Color(red: 0.34, green: 0.83, blue: 0.73)
