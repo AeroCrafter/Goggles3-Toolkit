@@ -185,7 +185,31 @@ static void ao_write_state(void)
     write(fd, b, (size_t)l); close(fd);
 }
 
-static void *ao_back_thread(void *arg)
+/* Force the stock UI to repaint over our last painted scanout frame by feeding a
+ * BACK press/release into event0 (the same trick natartos uses on exit). */
+static void ao_poke_repaint(void)
+{
+    int fd = open("/dev/input/event0", O_WRONLY);
+    if (fd < 0) return;
+    struct { long sec, usec; unsigned short type, code; int value; } ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = 1; ev.code = 158; ev.value = 1;
+    write(fd, &ev, sizeof ev);
+    memset(&ev, 0, sizeof ev);
+    ev.type = 0;
+    write(fd, &ev, sizeof ev);
+    usleep(40000);
+    memset(&ev, 0, sizeof ev);
+    ev.type = 1; ev.code = 158; ev.value = 0;
+    write(fd, &ev, sizeof ev);
+    memset(&ev, 0, sizeof ev);
+    ev.type = 0;
+    write(fd, &ev, sizeof ev);
+    close(fd);
+    ao_log("poke repaint sent (BACK on event0)");
+}
+
+static void ao_back_thread(void *arg)
 {
     (void)arg;
     int fds[4] = { -1, -1, -1, -1 };
@@ -206,10 +230,19 @@ static void *ao_back_thread(void *arg)
                 if (ev.code == 158u || ev.code == 1u) {
                     if (ev.value == 1) { down_ms = ao_now_ms(); triggered = 0; }
                     else if (ev.value == 0) {
-                        if (down_ms && ao_now_ms() - down_ms >= 1200 && !triggered && ao_file_exists(AO_ON)) {
+                        if (down_ms && ao_now_ms() - down_ms >= 1200 && !triggered) {
                             triggered = 1;
-                            unlink(AO_ON);
-                            ao_log("long BACK -> analog mode off");
+                            if (ao_file_exists(AO_ON)) {
+                                unlink(AO_ON);
+                                ao_log("long BACK -> analog mode off");
+                                ao_poke_repaint();
+                            } else {
+                                int fd = open(AO_ON, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+                                if (fd >= 0) close(fd);
+                                int c = open(AO_DIR "/analog.cmd", O_WRONLY | O_CREAT | O_APPEND, 0666);
+                                if (c >= 0) { write(c, "source analog\nlock\n", 20); close(c); }
+                                ao_log("long BACK -> analog mode on");
+                            }
                         }
                         down_ms = 0;
                     }
