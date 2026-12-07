@@ -52,6 +52,14 @@ def log(msg: str) -> None:
     sh(f'e' + f'cho "{line}" >> {ODJI}/watchdog.log')
 
 
+def already_loaded(pid: str) -> bool:
+    try:
+        out = sh(f"grep -c 'loader start, pid {pid}$' {ODJI}/loader.log")
+        return out.strip() not in ("", "0")
+    except Exception:
+        return False
+
+
 def inject() -> bool:
     pid = ui_pid()
     if not pid:
@@ -64,6 +72,7 @@ def inject() -> bool:
 
 def main() -> int:
     last_pid = ""
+    recent: list[float] = []
     log("watchdog start")
     while not STOP.exists():
         if not have_device():
@@ -71,7 +80,14 @@ def main() -> int:
             time.sleep(3)
             continue
         pid = ui_pid()
-        if pid and pid != last_pid:
+        if pid and pid != last_pid and not already_loaded(pid):
+            now = time.time()
+            recent = [t for t in recent if now - t < 180] + [now]
+            if len(recent) >= 4:
+                log("UI is restarting repeatedly; cooling down 120s (not injecting)")
+                time.sleep(120)
+                recent = []
+                continue
             log(f"new UI pid {pid}; waiting for it to settle")
             time.sleep(18)
             pid2 = ui_pid()

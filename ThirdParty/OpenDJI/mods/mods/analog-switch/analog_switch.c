@@ -122,6 +122,73 @@ static int as_inline_hook(void *target, void *hook, void **tramp_out)
     return 1;
 }
 
+
+/* ---- diagnostics: where does a switch-list item keep its caption text? ---- */
+static int as_printable_run(const unsigned char *b, int n)
+{
+    int run = 0, best = 0;
+    for (int i = 0; i < n; i++) {
+        if (b[i] >= 0x20 && b[i] < 0x7f) { run++; if (run > best) best = run; }
+        else run = 0;
+    }
+    return best;
+}
+
+static int as_safe_read(unsigned long addr, void *buf, int len)
+{
+    int fd = open("/proc/self/mem", O_RDONLY);
+    if (fd < 0) return -1;
+    ssize_t n = pread(fd, buf, len, (off_t)addr);
+    close(fd);
+    return n == len ? 0 : -1;
+}
+
+static int as_printable_run2(const unsigned char *b, int n)
+{
+    int run = 0, best = 0;
+    for (int i = 0; i < n; i++) {
+        if (b[i] >= 0x20 && b[i] < 0x7f) { run++; if (run > best) best = run; }
+        else run = 0;
+    }
+    return best;
+}
+
+static void as_text_at(unsigned long addr, char *out, int outn)
+{
+    unsigned char b[96];
+    out[0] = 0;
+    if (as_safe_read(addr, b, sizeof b) != 0) return;
+    int k = 0;
+    for (int i = 0; i < 96 && k < outn - 1; i++) {
+        if (b[i] >= 0x20 && b[i] < 0x7f) out[k++] = (char)b[i];
+        else if (b[i] == 0 && k > 0) break;
+    }
+    out[k] = 0;
+}
+
+static void as_scan_item_strings(void *item, void *item0)
+{
+    if (!item) return;
+    unsigned long base = (unsigned long)item, base0 = (unsigned long)item0;
+    as_log("diag item=%p vptr=%p v0x1b0=%p", item, *(void **)item,
+           ((void **)*(void **)item)[0x1b0 / 8]);
+    for (unsigned long off = 0; off < 0x2000; off += 8) {
+        unsigned long v = 0, v0 = 0;
+        if (as_safe_read(base + off, &v, 8) != 0) break;
+        if (v < 0x7000000000UL || v > 0x8000000000UL) continue;
+        char txt[48]; as_text_at(v, txt, sizeof txt);
+        int pr = as_printable_run2((const unsigned char *)txt, (int)strlen(txt));
+        if (pr < 6) continue;
+        as_log("diag off=0x%lx ptr=%p text='%s'", off, (void *)v, txt);
+        if (item0) {
+            if (as_safe_read(base0 + off, &v0, 8) == 0 && v0 != v) {
+                char t0[48]; as_text_at(v0, t0, sizeof t0);
+                as_log("diag   item0 off=0x%lx ptr0=%p text0='%s'", off, (void *)v0, t0);
+            }
+        }
+    }
+}
+
 /* ---------- activation ---------- */
 static void as_analog_action(void *user)
 {
@@ -161,6 +228,7 @@ static void *as_hook_at(void *ds, int index)
         as_log("At(%d): templates idx0=%p idx12=%p chosen=%p (same=%d)",
                index, p0, p12, item, p0 == p12);
         if (item && !odji_flag_enabled(AS_SAFE)) {
+            if (odji_flag_enabled(AS_DIR "/sniff-on")) as_scan_item_strings(item, p0);
             void *str = g_newstr ? g_newstr("ANALOG") : 0;
             if (str) {
                 /* the canonical caption path: MxBindableBaseRadioGroupMenuItem_
