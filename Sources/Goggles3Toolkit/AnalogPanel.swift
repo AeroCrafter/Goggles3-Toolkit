@@ -236,6 +236,11 @@ final class AnalogPanelModel: ObservableObject {
                 sdOK = installer.removeCECrackConfig(from: volume)
                 if !installer.writeFCCFile(to: volume) { sdOK = false }
             }
+            // mod_force_fcc reads its flag at UI load time, so set the FCC
+            // marker BEFORE install() injects the stock UI; otherwise the
+            // FCC patch is disabled for that session.
+            let _ = installer.setFCCMarker(true)
+            let _ = installer.gpsOff()
             let installOK = installer.install()
             let toolsOK = installOK ? installer.fccAndGPSOff() : false
             await MainActor.run { [weak self] in
