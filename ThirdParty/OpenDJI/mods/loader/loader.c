@@ -40,7 +40,7 @@
 #include "../api.h"
 #include "marker.h"
 
-#define DEFAULT_MODS_DIR  "/vendor/odji/mods"
+#define DEFAULT_MODS_DIR  "/data/local/tmp/odji/mods"
 #define DEFAULT_STATE_DIR "/data/local/tmp/odji"
 #define MAX_MODS 32
 #define CRASH_LIMIT 5        /* consecutive unclean boots ... */

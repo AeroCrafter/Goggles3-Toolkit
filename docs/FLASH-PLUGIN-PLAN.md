@@ -97,3 +97,21 @@ tools/flash/uninstall_plugin.sh   # 恢复 dji_glasses.rc.orig，删除 /system/
   （不依赖 OTG 投屏）。
 
 这套不写 /system、不改分区；permissive 写内核内存有风险但**断电重启即完全恢复**。
+
+
+## 2026-12-08 00:00：ptrace 运行时注入打通（关键突破）
+
+permissive 之后 `PTRACE_SEIZE/INTERRUPT/GETREGSET` 可用（enforcing 下 attach 被拒）。
+新增 `tools/device/g3inject.c`（freestanding aarch64）：
+
+- 找到目标进程 libc/libdl 基址 → `PTRACE_SEIZE` + `INTERRUPT` 停住线程；
+- 远程调用 libc `mmap()` 分配 RW 页，`PTRACE_POKEDATA` 写入 .so 路径；
+- 远程调用 libdl `dlopen(path, RTLD_NOW)` → loader 在**原厂 UI 进程内**运行。
+
+实测（stock dji_glasses pid 20753）：7 个 mod 全部加载，`analog-switch` hooks 安装成功
+（auto object count=10），且原厂 UI 保持 4 个 /dev/input fd（输入正常）。
+这解决了"手动重启的 UI 收不到按键/渲染不完整"的根本问题；后续 mod 直接注入运行中的原厂 UI。
+
+辅助模式：`--call PID FN a0..a5`（远程调用函数）、`--dump`、`--sym PID NAME`
+（远程 dlsym，用于拿 vtable/函数运行时地址）；loader 默认 mods 目录改为
+`/data/local/tmp/odji/mods`。
