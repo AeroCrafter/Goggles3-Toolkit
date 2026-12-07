@@ -40,6 +40,8 @@ MODS_DIR = f"{ODJI}/mods"
 LOADER = f"{ODJI}/libodji_loader.so"
 INJECTOR = f"{DEV}/g3inject"
 ADB = os.environ.get("ADB", "adb")
+VENV_PY = REPO / "recon" / "venv" / "bin" / "python"
+PYTHON = str(VENV_PY) if VENV_PY.is_file() else sys.executable
 SAFE_MODS = ["mod_analog_switch.so", "mod_analog_overlay.so", "mod_screencap.so", "mod_probe.so"]
 
 
@@ -126,7 +128,7 @@ def bringup() -> bool:
         return False
     print("  Sparrow2 AP bringup (volatile; power-cycle restores stock)…")
     sh("pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.5")
-    r = subprocess.run([sys.executable, str(script)], cwd=str(SDR_DIR),
+    r = subprocess.run([PYTHON, str(script)], cwd=str(SDR_DIR),
                        capture_output=True, text=True, timeout=900)
     log = r.stdout + r.stderr
     (REPO / ".build").mkdir(exist_ok=True)
