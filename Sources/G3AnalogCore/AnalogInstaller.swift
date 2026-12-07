@@ -505,6 +505,7 @@ public final class AnalogInstaller: @unchecked Sendable {
         public var gpsKeeperPID: Int?
         public var fccRoots: [String] = []
         public var fccPresent = false
+        public var fccMarker = false
         public var countryCode = ""
         public init() {}
         public var gpsOff: Bool { gpsKeeperPID != nil && gpsStatus == 0 }
@@ -524,11 +525,38 @@ public final class AnalogInstaller: @unchecked Sendable {
         s.countryCode = adbShell("getprop persist.sys.country_code").output
             .trimmingCharacters(in: .whitespacesAndNewlines)
         s.fccRoots = sdRoots()
-        s.fccPresent = s.fccRoots.contains {
+        s.fccMarker = !adbShell("ls /data/local/tmp/odji/fcc-on 2>/dev/null").output
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let onCard = s.fccRoots.contains {
             adbShell("ls \($0)/ham_cfg_support 2>/dev/null").output
                 .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         }
+        s.fccPresent = s.fccMarker || onCard
         return s
+    }
+
+    /// A /data marker so the app can report "FCC armed" after a reboot even
+    /// though the su domain cannot read the SD-card mount.
+    public func setFCCMarker(_ on: Bool) -> Bool {
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return false }
+        let r = on
+            ? adbShell("touch /data/local/tmp/odji/fcc-on")
+            : adbShell("rm -f /data/local/tmp/odji/fcc-on")
+        return r.status == 0
+    }
+
+    /// Persisted country-code hint.  It survives reboots; whether the stock
+    /// service consumes it depends on the firmware/air unit.  Harmless as a
+    /// companion to the SD-card HAM file.
+    public func setCountryCodeUS() -> Bool {
+        adb(["start-server"])
+        guard gogglesTransport() != nil else { return false }
+        let r = adbShell("setprop persist.sys.country_code US")
+        let v = adbShell("getprop persist.sys.country_code").output
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        log(v == "US" ? "国家码已设为 US（persist，重启保持）。" : "国家码设置未确认。")
+        return r.status == 0 && v == "US"
     }
 
     private func sdRoots() -> [String] {
@@ -614,7 +642,12 @@ public final class AnalogInstaller: @unchecked Sendable {
                 if s.status != 0 { ok = false; log("删除失败：\(target)") }
             }
         }
-        if on && ok { log("已写入 \(roots.count) 个 SD 卡根目录；请给眼镜断电重启以生效。") }
+        if on && ok {
+            _ = setFCCMarker(true)
+            log("已写入 \(roots.count) 个 SD 卡根目录；请给眼镜断电重启以生效。文件会留在卡上，重启后保持。")
+        } else if !on && ok {
+            _ = setFCCMarker(false)
+        }
         return ok
     }
 
@@ -632,7 +665,12 @@ public final class AnalogInstaller: @unchecked Sendable {
             return false
         }
         let ok = FileManager.default.createFile(atPath: target.path, contents: Data())
-        log(ok ? "已写入 \(target.path)（0 字节）；请插回眼镜并断电重启。" : "写入失败：\(target.path)")
+        if ok {
+            // Record the intent on /data too; it survives reboots and lets the
+            // app show "FCC armed" even though adb cannot read the SD mount.
+            _ = setFCCMarker(true)
+        }
+        log(ok ? "已写入 \(target.path)（0 字节）；请插回眼镜并断电重启。文件会一直留在 SD 卡上，重启后保持。" : "写入失败：\(target.path)")
         return ok
     }
 
@@ -640,6 +678,7 @@ public final class AnalogInstaller: @unchecked Sendable {
         let target = volume.appendingPathComponent("ham_cfg_support", isDirectory: false)
         do {
             try FileManager.default.removeItem(at: target)
+            _ = setFCCMarker(false)
             log("已移除 \(target.path)")
             return true
         } catch CocoaError.fileNoSuchFile {

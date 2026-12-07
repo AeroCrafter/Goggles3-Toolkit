@@ -120,6 +120,8 @@ final class AnalogPanelModel: ObservableObject {
         }
     }
     func scanAnalog() { runDeviceTool("扫描模拟频道") { $0.searchAnalogChannels() } }
+    func setCountryCodeUS() { runDeviceTool("设置 FCC 国家码 US") { $0.setCountryCodeUS() } }
+    func markFCC(_ on: Bool) { runDeviceTool(on ? "记录 FCC 已启用" : "记录 FCC 已关闭") { $0.setFCCMarker(on) } }
 
     /// The goggles' SD is not writable from our SELinux domain, so offer the
     /// remove-card-and-write-on-the-Mac path as the reliable FCC install.
@@ -271,7 +273,7 @@ struct AnalogPanel: View {
                 Label("眼镜工具箱", systemImage: "wrench.and.screwdriver")
                     .font(.headline)
                 if model.status.adbPresent {
-                    row("FCC/HAM \(model.deviceStatus.fccPresent ? "解锁文件已写入（断电重启生效）" : "未启用")",
+                    row("FCC/HAM \(model.deviceStatus.fccPresent ? "已启用（SD 文件；重启保持）" : "未启用")",
                         ok: model.deviceStatus.fccPresent)
                     row("GPS \(model.deviceStatus.gpsOff ? "已关闭（GNSS 无定位）" : "开启")",
                         ok: !model.deviceStatus.gpsOff)
@@ -308,7 +310,14 @@ struct AnalogPanel: View {
                     if let message = model.fccVolumeMessage {
                         Text(message).font(.caption2).foregroundStyle(.secondary)
                     }
-                    Text("FCC 文件放在 microSD 根目录，重启后生效；GPS 关闭是运行时电源门控，重启后自动恢复。")
+                    HStack(spacing: 8) {
+                        Button("国家码 US（持久）") { model.setCountryCodeUS() }
+                        Button("记录 FCC 已启用") { model.markFCC(true) }
+                        Button("记录关闭") { model.markFCC(false) }
+                    }
+                    .controlSize(.small)
+                    .disabled(model.deviceToolsBusy)
+                    Text("FCC 解锁文件在 microSD 根目录，写入后每次重启都会重新读取，所以 FCC 会保持开启；只有删除文件/换卡才会关闭。GPS 关闭是运行时电源门控，重启后自动恢复。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

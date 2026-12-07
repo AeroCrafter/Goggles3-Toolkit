@@ -66,6 +66,9 @@ if let vol = argumentValue("--fcc-volume") {
 if let vol = argumentValue("--fcc-volume-remove") {
     exit(installer.removeFCCFile(from: URL(fileURLWithPath: vol)) ? 0 : 1)
 }
+if args.contains("--fcc-marker-on") { exit(installer.setFCCMarker(true) ? 0 : 1) }
+if args.contains("--fcc-marker-off") { exit(installer.setFCCMarker(false) ? 0 : 1) }
+if args.contains("--country-us") { exit(installer.setCountryCodeUS() ? 0 : 1) }
 if args.contains("--fcc-on") { exit(installer.fccSet(true) ? 0 : 1) }
 if args.contains("--fcc-off") { exit(installer.fccSet(false) ? 0 : 1) }
 if args.contains("--fcc-gps-off") { exit(installer.fccAndGPSOff() ? 0 : 1) }
