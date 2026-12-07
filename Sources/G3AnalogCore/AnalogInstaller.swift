@@ -81,6 +81,7 @@ public final class AnalogInstaller: @unchecked Sendable {
     private var dumlURL: URL { resources.appendingPathComponent("g3-duml-adb") }
     private var sdrURL: URL { resources.appendingPathComponent("sdr", isDirectory: true) }
     private var prebuiltURL: URL { resources.appendingPathComponent("prebuilt", isDirectory: true) }
+    private var deviceURL: URL { resources.appendingPathComponent("device", isDirectory: true) }
 
     // MARK: - Process helpers
 
@@ -226,9 +227,25 @@ public final class AnalogInstaller: @unchecked Sendable {
         push(prebuiltURL.appendingPathComponent("libodji_loader.so"),
              to: "/data/local/tmp/odji/libodji_loader.so")
         for mod in ["mod_analog_menu.so", "mod_display_hook.so", "mod_input_guard.so",
-                    "mod_menu_inject.so", "mod_sdr_view.so", "mod_reverse_view.so",
+                    "mod_menu_inject.so", "mod_reverse_view.so",
                     "mod_analog_switch.so"] {
-            push(prebuiltURL.appendingPathComponent(mod), to: "/data/local/tmp/odji/mods/\(mod)")
+            if mod == "mod_display_hook.so" {
+                // Preloaded only; keeping it out of mods/ avoids the loader
+                // double-initialising it (the 139 crash source).
+                push(prebuiltURL.appendingPathComponent(mod),
+                     to: "/data/local/tmp/odji/mod_display_hook.so")
+            } else {
+                push(prebuiltURL.appendingPathComponent(mod), to: "/data/local/tmp/odji/mods/\(mod)")
+            }
+        }
+        if let extra = try? FileManager.default.contentsOfDirectory(at: prebuiltURL, includingPropertiesForKeys: nil) {
+            for f in extra where f.lastPathComponent == "mod_sdr_view.so" || f.lastPathComponent == "mod_force_fcc.so" {
+                _ = push(f, to: "/data/local/tmp/odji/mods/\(f.lastPathComponent)")
+            }
+        }
+        if FileManager.default.fileExists(atPath: deviceURL.appendingPathComponent("odji_inject.sh").path) {
+            _ = push(deviceURL.appendingPathComponent("odji_inject.sh"), to: "/data/local/tmp/odji_inject.sh")
+            _ = adbShell("chmod 755 /data/local/tmp/odji_inject.sh")
         }
         let themes = resources.appendingPathComponent("themes", isDirectory: true)
         if let entries = try? FileManager.default.contentsOfDirectory(at: themes, includingPropertiesForKeys: nil) {
@@ -336,48 +353,14 @@ public final class AnalogInstaller: @unchecked Sendable {
             Thread.sleep(forTimeInterval: 8)
         }
 
-        log("[4/5] 注入 dji_glasses UI 模组…")
-        let preload = "/data/local/tmp/odji/libodji_loader.so /data/local/tmp/odji/mods/mod_display_hook.so"
-        adbShell("setprop dji.glasses_service 0 2>/dev/null; setprop ctl.stop dji_glasses 2>/dev/null; sleep 1; "
-                 + "p=$(pidof dji_glasses); [ -n \"$p\" ] && kill $p; sleep 2; "
-                 + "ODJI_MODS_DIR=/data/local/tmp/odji/mods LD_PRELOAD='\(preload)' "
-                 + "setsid /system/bin/dji_glasses -g -f >/data/local/tmp/odji/ui.log 2>&1 </dev/null & "
-                 + "sleep 4; ps -A | grep -i glasses")
-        let mods = adbShell("tail -80 /data/local/tmp/odji/loader.log 2>/dev/null | grep -c 'mod loaded' || echo 0")
-        let count = Int(mods.output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-        log("UI 模组加载记录：\(count) 条")
-        // Render-health gate: the loader writes frames=/health= from the display hook.
-        // If the injected UI never renders, roll back to the stock UI so the user is
-        // not left with a dark screen (the exact failure mode observed once in testing).
-        var healthy = false
-        for _ in 0..<10 {
-            Thread.sleep(forTimeInterval: 1.0)
-            let frames = adbShell("cat /data/local/tmp/odji/frames 2>/dev/null").output
-            if let range = frames.range(of: "frames=") {
-                let value = frames[range.upperBound...].prefix(while: { $0.isNumber })
-                if let n = Int(value), n > 0 { healthy = true; break }
-            }
+        log("[4/5] 注入原厂 UI（permissive + LD_PRELOAD respawn）…")
+        guard injectStockUI() else {
+            log("⚠️ 原厂 UI 注入失败，回滚原厂状态…")
+            restoreStockInject()
+            return false
         }
-        if !healthy {
-            // "No frame" is not the same as "dead UI": the panel is blanked
-            // while the goggles are off the head.  Only roll back when the
-            // process is actually gone or the display hook never resolved.
-            let uiPID = adbShell("pidof dji_glasses").output.trimmingCharacters(in: .whitespacesAndNewlines)
-            let hook = adbShell("cat /data/local/tmp/odji/display-hook.state 2>/dev/null").output
-            let hookReady = hook.contains("real=0x") && !hook.contains("real=0x0")
-            if !uiPID.isEmpty && hookReady {
-                log("UI 进程与 display hook 均在线；未出帧可能是未佩戴/息屏，保留注入状态。")
-            } else {
-                log("⚠️ 注入的 UI 没有存活（pid=\(uiPID.isEmpty ? "无" : uiPID) hook=\(hookReady)），自动回滚原厂状态…")
-                adbShell("/data/local/tmp/s2_usb3_ctl restore 2>/dev/null; "
-                         + "pkill -x s2_sdr_daemon 2>/dev/null; sleep 0.5")
-                _ = restoreStockUI()
-                log("已回滚原厂 UI。请重试安装，或给眼镜断电重启。")
-                return false
-            }
-        } else {
-            log("UI 渲染健康检查通过。")
-        }
+        log("原厂 UI 已带 ODJI 模组运行（显示/物理键由 stock UI 处理）。")
+
         // Supervisor: the daemon must still be alive now. On a cold-start install the
         // first instance occasionally got reaped shortly after launch; restart it and
         // verify rather than leaving the goggles half-configured.
@@ -399,6 +382,56 @@ public final class AnalogInstaller: @unchecked Sendable {
         log("眼镜端：长按 BACK > 1.2 秒打开 ODJI 模拟菜单，选择 ANALOG 与 VTX 频道。")
         log("恢复原厂：点击「恢复原厂界面」或直接给眼镜断电重启。")
         return true
+    }
+
+    /// Permissive + manual stock-UI respawn (natartos-style, no /system writes).
+    private func injectStockUI() -> Bool {
+        let inject = deviceURL.appendingPathComponent("odji_inject.sh")
+        let selinux = deviceURL.appendingPathComponent("selinux_permissive.py")
+        if FileManager.default.fileExists(atPath: selinux.path), let python = pythonExecutable() {
+            let dry = run(python, [selinux.path, "--dry-run"], cwd: deviceURL) { line in
+                let clean = Self.sanitize(line)
+                if !clean.isEmpty { self.log("  " + clean) }
+            }
+            if dry.output.contains("0x01000100") {
+                log("SELinux 仍是 enforcing，切换 permissive（临时；断电恢复）…")
+                let r = run(python, [selinux.path], cwd: deviceURL) { line in
+                    let clean = Self.sanitize(line)
+                    if !clean.isEmpty { self.log("  " + clean) }
+                }
+                if r.status != 0 { log("permissive 切换失败（可手动跑 selinux_permissive.py）。") }
+            } else if dry.output.contains("0x01000000") {
+                log("SELinux 已是 permissive，跳过内核写入。")
+            } else {
+                log("SELinux 状态未识别，跳过自动写入。")
+            }
+        }
+        guard FileManager.default.fileExists(atPath: inject.path) else {
+            log("缺少 odji_inject.sh（App 资源不完整）。"); return false
+        }
+        _ = push(inject, to: "/data/local/tmp/odji_inject.sh")
+        adbShell("chmod 755 /data/local/tmp/odji_inject.sh; "
+                 + "pkill -9 -x dji_glasses 2>/dev/null; sleep 1; "
+                 + "setsid sh /data/local/tmp/odji_inject.sh </dev/null >/dev/null 2>&1 & sleep 6")
+        let pid = adbShell("pidof dji_glasses").output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hook = adbShell("cat /data/local/tmp/odji/display-hook.state 2>/dev/null").output
+        let mods = adbShell("tail -40 /data/local/tmp/odji/loader.log 2>/dev/null | grep -c 'mod loaded' || echo 0").output
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        log("原厂 UI pid=\(pid.isEmpty ? "无" : pid)；loader 模组记录 \(mods)；display-hook \(hook.trimmingCharacters(in: .whitespacesAndNewlines))")
+        return !pid.isEmpty && hook.contains("pushes=")
+    }
+
+    private func restoreStockInject() {
+        adbShell("p=$(cat /data/local/tmp/odji/odji_inject.pid 2>/dev/null); [ -n \"$p\" ] && kill -9 $p 2>/dev/null; "
+                 + "pkill -9 -x dji_glasses 2>/dev/null; sleep 1; rm -f /data/local/tmp/odji/odji_inject.pid; "
+                 + "setprop dji.glasses_service 1; sleep 2")
+        if let python = pythonExecutable() {
+            let selinux = deviceURL.appendingPathComponent("selinux_permissive.py")
+            if FileManager.default.fileExists(atPath: selinux.path) {
+                _ = run(python, [selinux.path, "--restore"], cwd: deviceURL)
+            }
+        }
+        _ = restoreStockUI()
     }
 
     /// Bring the init-managed stock UI back (upstream-proven property trigger).
@@ -436,6 +469,7 @@ public final class AnalogInstaller: @unchecked Sendable {
                      + "echo 1 > /sys/class/gpio/gpio0/value 2>/dev/null; sleep 1; "
                      + "setprop dji.sdrs_agent_service 1")
         }
+        restoreStockInject()
         guard restoreStockUI() else {
             log("恢复原厂 UI 失败：请在眼镜上重新打开 OTG 或断电重启（所有改动都会消失）。")
             return false

@@ -385,6 +385,10 @@ struct AnalogPanel: View {
                     .font(.callout).foregroundStyle(.orange)
             } else {
                 statusRows
+                Text("一键安装会先用 SELinux permissive + LD_PRELOAD 注入原厂 UI（临时内核状态，断电恢复）；SDR 载荷本身仍是易失的。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(AnalogInstaller.firmwareCoverage)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
