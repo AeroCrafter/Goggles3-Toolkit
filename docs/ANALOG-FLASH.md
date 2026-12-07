@@ -176,6 +176,27 @@ Sparrow2 die (2ca3:1020, 内部 USB3)      └─ usb0bulk10 (iface 10)
 - 没有 VTX 时状态是 `cvbs=0`（雪花/噪声）；`cvbs=1` 才是真实模拟视频锁定；
 - 也可以在眼镜 ODJI 菜单里手动 `DIGITAL → ANALOG` 选频道。
 
+### 2.3 菜单/UI 校验（不需要 VTX）
+
+眼镜端 UI 可以脱离 VTX 单独验证：
+
+```sh
+# 打开 ODJI 模拟菜单（等价于点侧边栏 ODJI / 长按 BACK）
+adb shell 'echo analog > /data/local/tmp/odji/menu.cmd'
+# 关闭菜单，回到实时 RF/视频画面
+adb shell 'echo close  > /data/local/tmp/odji/menu.cmd'
+# 渲染健康（display-hook 推帧计数）
+adb shell 'cat /data/local/tmp/odji/frames'
+adb shell 'tail -6 /data/local/tmp/odji/analog-menu.log'
+```
+
+实测（fw 1600）：写 `analog` 后 `analog-on` 生效、`analog-menu.log` 出现
+`on: theme=DJI Dark mode=0`；写 `close` 后恢复 SDR 画面；`frames` 持续增长
+（`frames=3695 health=1`）。眼镜上看到的实时频谱/瀑布/解调画面就是
+`docs/evidence/ui-menu-verify/on-glasses-canvas.png`。侧边栏 ODJI 行在当前工作区的
+menu-inject 自适应改动下也已能成功 patch（`menu-inject.log` 尾部 `late vtable patch done`）。
+证据与日志：`docs/evidence/ui-menu-verify/`。
+
 ## 7. 固件 1600 兼容性备注
 
 - **可用**：SDR hook、RF 调谐/扫描/采集、`s2_sdr_daemon`、`display-hook`（找到并接管

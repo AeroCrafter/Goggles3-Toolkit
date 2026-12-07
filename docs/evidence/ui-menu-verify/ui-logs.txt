@@ -1,0 +1,30 @@
+=== menu-inject.log ===
+[menu-inject] late thread started
+[menu-inject] new_str=0x7afa863ad0
+[menu-inject] set_noi=0x7afb583efc
+[menu-inject] reload_sym=0x7afb5c6f30
+[menu-inject] ew_base=0x7afb072000
+[menu-inject] main0x7b01a877f0
+[menu-inject] reload=0x1
+[menu-inject] dismiss=0x1
+[menu-inject] more0x7b01a91620
+[menu-inject] reload=0x1
+[menu-inject] dismiss=0x1
+[menu-inject] late vtable patch done
+
+=== analog-menu.log ===
+theme: DJI Dark (dji-dark)
+on: theme=DJI Dark mode=0
+theme: DJI Dark (dji-dark)
+on: theme=DJI Dark mode=0
+theme: DJI Dark (dji-dark)
+on: theme=DJI Dark mode=0
+
+=== frames ===
+frames=3814 health=1
+
+=== display-hook.log ===
+menu register requested (display-hook)
+loaded: real=0x7b02b27d3c
+init: ui=1 real=0x7b02b27d3c
+menu register requested (display-hook)
