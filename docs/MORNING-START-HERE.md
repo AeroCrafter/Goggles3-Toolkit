@@ -74,3 +74,21 @@ python3 tools/analog/run_analog_e2e.py
 
 注意：眼镜若断电，Sparrow2 hook 会恢复原厂（易失），需要重新跑
 `python3 tools/analog/install_analog_display.py` 恢复自动模式。
+
+## 重要：不要用 kill -9 直接停 daemon
+
+`kill -9 s2_sdr_daemon` 会让 Sparrow2 的 `usb0bulk10` 留在 EPROTO，之后 daemon 启动会
+报 `ERROR: Sparrow2 AP hook ping failed`，必须重新跑 `s2_ap_bringup.py`。
+优雅停止用：
+
+```bash
+adb push tools/device/odji_rf_stop.sh /data/local/tmp/ && \
+adb shell 'chmod 755 /data/local/tmp/odji_rf_stop.sh; sh /data/local/tmp/odji_rf_stop.sh'
+```
+
+## 支持/不支持的模拟频道
+
+- 支持（硬件 Band 4 扩展 5470.5–5969.5 MHz）：Raceband R1–R8、Boscam A/B/E、
+  Fatshark F、H、O 等，共 47 个常用频道自动扫描；
+- 不支持：5.6G 低频段中 < 5470 MHz 的部分（如 L 频段 5333–5453、U 频段 5325–5463），
+  硬件可调范围外，无法锁定。
