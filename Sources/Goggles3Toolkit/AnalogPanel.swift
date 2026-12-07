@@ -137,6 +137,12 @@ struct AnalogPanel: View {
                         .disabled(model.busy || !model.status.adbPresent)
                 }
                 .controlSize(.large)
+                if model.status.adbPresent {
+                    Text("提示：ADB 模式下 OTG 数字投屏不可用；给眼镜断电重启即可恢复原厂状态（SDR 也会复位）。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !model.logLines.isEmpty {
                     DisclosureGroup("安装日志") {
                         ScrollView {
