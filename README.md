@@ -4,10 +4,12 @@
 
 ## 下载
 
-- **macOS · Analog RX Installer**：<https://aerocrafter.me/projects/analogrx>
-  （DMG，macOS 14+ / Apple Silicon；ad-hoc 签名，首次打开需右键 → 打开，或
-  `xattr -dr com.apple.quarantine "/Applications/Analog RX Installer.app"`）
-- **Windows · 商店助手**：<https://fivasystem.top/#/market>（免费领取授权后按页面指引安装）
+- **下载页**：<https://aerocrafter.me/projects/analogrx>
+  - macOS：`AnalogRX-macOS.dmg`（15.1 MB，macOS 14+ / Apple Silicon；ad-hoc 签名，
+    首次打开需右键 → 打开，或 `xattr -dr com.apple.quarantine "/Applications/Analog RX Installer.app"`）
+  - Windows：`AnalogRX-Windows.exe`（45.4 MB，商店助手原包改名，Windows 10/11；
+    需要商店账号领取免费授权）
+  - 两个文件都由站点 `/downloads/*` 路由从 Cloudflare R2 直出，点按钮即下载。
 - **完整工具箱（macOS）**：`bash scripts/build-app.sh` → `dist/Goggles3 Toolkit.app`
   （投屏 / 录制 / FCC / 自研内部 SDR 实验 + Analog RX 插件安装）
 
@@ -15,7 +17,8 @@
 
 ```sh
 bash scripts/build-installer-app.sh          # → dist/Analog RX Installer.app
-bash scripts/package-dmg.sh                  # → dist/AnalogRX-Installer-macOS-arm64.dmg
+bash scripts/package-dmg.sh                  # → dist/AnalogRX-macOS.dmg
+bash scripts/prepare-downloads.sh            # → dist/downloads/{AnalogRX-macOS.dmg,AnalogRX-Windows.exe,SHA256SUMS}
 ```
 
 发布流程（改版本号 → 重打包 → 传到个人网站 → 校验线上哈希）见 [docs/RELEASE.md](docs/RELEASE.md)。
@@ -121,7 +124,7 @@ macOS 重建脚本与预编译产物：`bash scripts/build-analog-payload.sh`。
 - **打包**：`bash scripts/build-app.sh` 会把 `ThirdParty/AnalogRX-Plugin/` 复制到
   `Goggles3 Toolkit.app/Contents/Resources/analog/plugin/`；独立下载版用
   `bash scripts/build-installer-app.sh`（→ `dist/Analog RX Installer.app`）和
-  `bash scripts/package-dmg.sh`（→ `dist/AnalogRX-Installer-macOS-arm64.dmg`）。
+  `bash scripts/package-dmg.sh`（→ `dist/AnalogRX-macOS.dmg`）。
   App 安装前用 `manifest.sha256` 逐个文件校验，载荷被改动会拒绝安装。
 - 参考研究（第二来源，Windows 的 OpenGoggles / 持久 root 思路）见
   [docs/OPEN-GOGGLES-STUDY.md](docs/OPEN-GOGGLES-STUDY.md)；

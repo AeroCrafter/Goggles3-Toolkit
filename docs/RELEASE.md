@@ -34,7 +34,7 @@ bash scripts/package-dmg.sh
 产物：
 
 - `dist/Analog RX Installer.app`
-- `dist/AnalogRX-Installer-macOS-arm64.dmg`
+- `dist/AnalogRX-macOS.dmg`
 
 ## 2. 本地自检
 
@@ -42,9 +42,9 @@ bash scripts/package-dmg.sh
 APP="dist/Analog RX Installer.app"
 codesign --verify --strict --deep "$APP" && echo "codesign OK"
 (cd "$APP/Contents/Resources/analog/plugin" && shasum -a 256 --check manifest.sha256 | grep -c OK)  # 20
-hdiutil verify dist/AnalogRX-Installer-macOS-arm64.dmg
-shasum -a 256 dist/AnalogRX-Installer-macOS-arm64.dmg
-stat -f%z dist/AnalogRX-Installer-macOS-arm64.dmg
+hdiutil verify dist/AnalogRX-macOS.dmg
+shasum -a 256 dist/AnalogRX-macOS.dmg
+stat -f%z dist/AnalogRX-macOS.dmg
 
 # 可选：确认真实 App 能启动（窗口出现后 Ctrl-C / 关闭）
 "$APP/Contents/MacOS/AnalogRXInstaller"
@@ -54,7 +54,7 @@ stat -f%z dist/AnalogRX-Installer-macOS-arm64.dmg
 
 ```sh
 SITE="$HOME/AI-Agent-Workspace/Derek Personal Blog/Front Page"
-cp dist/AnalogRX-Installer-macOS-arm64.dmg "$SITE/assets/downloads/"
+cp dist/AnalogRX-macOS.dmg "$SITE/assets/downloads/"
 ```
 
 更新 `$SITE/projects/analogrx.html` 里：
@@ -66,7 +66,7 @@ cp dist/AnalogRX-Installer-macOS-arm64.dmg "$SITE/assets/downloads/"
 
 ```sh
 cd "$SITE/../Front Page"
-git add projects/analogrx.html assets/downloads/AnalogRX-Installer-macOS-arm64.dmg menu.html
+git add projects/analogrx.html assets/downloads/AnalogRX-macOS.dmg menu.html
 git commit -m "Update Analog RX installer to vX.Y.Z"
 
 cd "$SITE/.."
@@ -81,8 +81,8 @@ AEROCRAFTER_DEPLOY_SCOPE=main ./deploy.sh "Update Analog RX installer to vX.Y.Z"
 
 ```sh
 curl -sL https://aerocrafter.me/projects/analogrx | grep -E "Download for Mac|SHA-256"
-curl -s https://aerocrafter.me/assets/downloads/AnalogRX-Installer-macOS-arm64.dmg | shasum -a 256
-curl -s https://aerocrafter.me/assets/downloads/AnalogRX-Installer-macOS-arm64.dmg | wc -c
+curl -s https://aerocrafter.me/assets/downloads/AnalogRX-macOS.dmg | shasum -a 256
+curl -s https://aerocrafter.me/assets/downloads/AnalogRX-macOS.dmg | wc -c
 ```
 
 哈希、字节数、页面显示必须三者一致。改过 HTML/静态资源后，按网站规则提醒用户在需要时

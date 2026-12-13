@@ -15,7 +15,7 @@
 - **工具**：[tools/reverse/](../tools/reverse/README.md)（PyInstaller 解包、ipk 解包、
   流程与设备安全纪律）。
 - **macOS 下载版已发布**（2026-12-12，v1.1.0）：`Analog RX Installer` 独立安装器
-  （裁剪版，约 15 MB）→ DMG `dist/AnalogRX-Installer-macOS-arm64.dmg`
+  （裁剪版，约 15 MB）→ DMG `dist/AnalogRX-macOS.dmg`
   （sha256 `96ef2e3eb7d09f1f3fce2f059ab8d23562e71e9f3be2dce20a795689dbae0cc7`），
   已上线 <https://aerocrafter.me/projects/analogrx>（Windows 入口指向商店）。
   v1.1.0 增加「插上 USB 自动刷写」、8 步进度 + 预检 chips、「彻底恢复」二次确认；

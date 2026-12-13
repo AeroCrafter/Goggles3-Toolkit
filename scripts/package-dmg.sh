@@ -1,7 +1,7 @@
 #!/bin/bash
 # package-dmg.sh — wrap "Analog RX Installer.app" into a DMG for the website download.
 #
-# Output: dist/AnalogRX-Installer-macOS-arm64.dmg
+# Output: dist/AnalogRX-macOS.dmg
 # The file is meant to be copied into the personal site's assets/downloads/ and must
 # stay under Cloudflare Workers' per-asset limit (25 MiB) for direct hosting.
 set -euo pipefail
@@ -16,7 +16,7 @@ if [[ ! -d "$app" ]]; then
 fi
 
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
-dmg="$root/dist/AnalogRX-Installer-macOS-arm64.dmg"
+dmg="$root/dist/AnalogRX-macOS.dmg"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
