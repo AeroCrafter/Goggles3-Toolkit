@@ -31,6 +31,12 @@ install -m 644 ThirdParty/OpenDJI/prebuilt/libodji_pathfix.so "$analog/prebuilt/
 install -m 755 tools/device/selinux_permissive.py "$analog/device/"
 install -m 755 tools/device/odji_inject.sh "$analog/device/"
 
+# --- 商店（fivasystem.top） "Analog RX" plugin payload (persistent visor runtime, see NOTICE) ---
+plugin="$analog/plugin"
+mkdir -p "$plugin"
+rsync -a --delete ThirdParty/AnalogRX-Plugin/ "$plugin/"
+chmod 755 "$plugin/scripts/device_install.sh" "$plugin/payload/opkg"
+
 # --- Shramko Goggles Link (AGPL-3.0) reverse-cast pipeline (PC screen -> goggles) ---
 shramko="$app/Contents/Resources/shramko"
 mkdir -p "$shramko"

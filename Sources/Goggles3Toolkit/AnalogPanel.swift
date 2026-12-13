@@ -23,12 +23,42 @@ final class AnalogPanelModel: ObservableObject {
     @Published var reverseActive = false
     @Published var reverseFrames = 0
     @Published var reverseMessage: String?
+    // Analog RX store plugin (bundled payload, see AnalogRXPlugin.swift)
+    @Published var pluginStatus = AnalogRXStatus()
+    @Published var pluginAvailable = false
+    @Published var pluginBusy = false
+    @Published var pluginFrequency = 5865
+    @Published var pluginMessage: String?
+    @Published var pluginStepIndex = 0
+    @Published var pluginStepTotal = 0
+    @Published var pluginStepLabel = ""
+    @Published var autoPluginInstall: Bool {
+        didSet { UserDefaults.standard.set(autoPluginInstall, forKey: Self.autoPluginKey) }
+    }
+
+    /// One-line device detail used by the store-plugin section.
+    var pluginDetailLine: String {
+        let battery = pluginStatus.battery.map { " · 电量 \($0)%" } ?? ""
+        let prop: String
+        switch pluginStatus.defaultPropState {
+        case "stock": prop = "原厂"
+        case "modified": prop = "已注入"
+        case "missing": prop = "缺失"
+        default: prop = "未知"
+        }
+        return "固件 \(pluginStatus.buildLabel)\(battery) · default.prop \(prop)"
+            + " · 钩子 \(pluginStatus.hooksInstalled ? "在" : "不在")"
+            + (pluginStatus.runtimePresent ? " · 运行时在" : " · 运行时不在")
+    }
     /// Auto-install whenever the goggles show up on USB (persisted in UserDefaults).
     @Published var autoInstall: Bool {
         didSet { UserDefaults.standard.set(autoInstall, forKey: Self.autoKey) }
     }
 
     private static let autoKey = "g3.analog.autoInstall"
+    private static let autoPluginKey = "g3.plugin.autoInstall"
+    private var lastPluginAutoAttempt = Date.distantPast
+    private var pluginAutoAttempts = 0
     private var lastAutoAttempt = Date.distantPast
     private var autoCooldown: TimeInterval = 150
 
@@ -39,6 +69,7 @@ final class AnalogPanelModel: ObservableObject {
 
     init() {
         autoInstall = UserDefaults.standard.bool(forKey: Self.autoKey)
+        autoPluginInstall = (UserDefaults.standard.object(forKey: Self.autoPluginKey) as? Bool) ?? true
         let url = Self.locateResources()
         resources = url
         resourcesMissing = (url == nil)
@@ -46,7 +77,16 @@ final class AnalogPanelModel: ObservableObject {
             installer = AnalogInstaller(resources: url) { [weak self] line in
                 Task { @MainActor in self?.append(line) }
             }
+            installer?.onStep = { [weak self] index, total, label in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.pluginStepIndex = index
+                    self.pluginStepTotal = total
+                    self.pluginStepLabel = label
+                }
+            }
         }
+        pluginAvailable = installer?.pluginAvailable() ?? false
         timer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshStatus() }
         }
@@ -85,6 +125,9 @@ final class AnalogPanelModel: ObservableObject {
     private func maybeAutoInstall() {
         guard autoInstall, !busy, status.usbPresent else { return }
         guard !status.adbPresent || !status.daemonRunning else { return }
+        // The Analog RX store plugin replaces the boot path; the volatile ODJI
+        // injection must not run on top of it.
+        guard !pluginStatus.hooksInstalled else { return }
         guard Date().timeIntervalSince(lastAutoAttempt) >= autoCooldown else { return }
         lastAutoAttempt = Date()
         append("检测到眼镜（USB），自动开始安装…")
@@ -275,6 +318,97 @@ final class AnalogPanelModel: ObservableObject {
         }
     }
 
+    // MARK: - Analog RX store plugin
+
+    /// Plug-and-flash parity with the standalone installer: a supported,
+    /// not-yet-installed goggles triggers the plugin install by itself (max two
+    /// attempts per session, 60 s apart).
+    private func maybeAutoPluginInstall() {
+        guard autoPluginInstall, pluginAvailable, !busy, !pluginBusy else { return }
+        guard pluginStatus.usbPresent else { pluginAutoAttempts = 0; return }
+        guard pluginStatus.build == AnalogInstaller.AnalogRX.requiredBuild else { return }
+        guard !pluginStatus.installed else { return }
+        guard pluginAutoAttempts < 2 else { return }
+        guard Date().timeIntervalSince(lastPluginAutoAttempt) > 60 else { return }
+        lastPluginAutoAttempt = Date()
+        pluginAutoAttempts += 1
+        append("检测到可刷写的眼镜，自动开始安装 Analog RX 插件…")
+        pluginInstall()
+    }
+
+    private func runAnalogRX(_ label: String, _ action: @escaping (AnalogInstaller) -> Bool) {
+        guard !pluginBusy, let installer else { return }
+        pluginBusy = true
+        append("== \(label) ==")
+        Task.detached(priority: .userInitiated) {
+            let ok = action(installer)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.pluginBusy = false
+                self.pluginMessage = ok ? "\(label)：完成" : "\(label)：未完成，请看上方日志"
+                self.refreshStatus()
+            }
+        }
+    }
+
+    func pluginInstall() {
+        guard !busy, !pluginBusy, let installer else { return }
+        autoInstall = false
+        busy = true
+        pluginBusy = true
+        phase = .enablingADB
+        pluginMessage = nil
+        pluginStepIndex = 0
+        pluginStepTotal = 8
+        pluginStepLabel = "准备设备"
+        append("== 安装 \(AnalogInstaller.AnalogRX.pluginName) 插件 ==")
+        let frequency = pluginFrequency
+        Task.detached(priority: .userInitiated) {
+            let ok = installer.pluginInstall(frequencyMHz: frequency)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.phase = ok ? .done : .failed
+                self.pluginBusy = false
+                self.busy = false
+                self.pluginStepLabel = ""
+                self.pluginMessage = ok ? "Analog RX 插件安装完成，已尝试切到模拟输入。"
+                                      : "Analog RX 插件安装未完成，见上方日志。"
+                self.refreshStatus()
+            }
+        }
+    }
+
+    func pluginRestore(full: Bool) {
+        guard !busy, !pluginBusy, let installer else { return }
+        autoInstall = false
+        busy = true
+        pluginBusy = true
+        phase = .restoring
+        pluginStepIndex = 0
+        pluginStepTotal = full ? 3 : 2
+        pluginStepLabel = "恢复原厂"
+        append(full ? "== 彻底恢复原厂（卸载插件）==" : "== 恢复原厂（卸 /vendor 钩子）==")
+        Task.detached(priority: .userInitiated) {
+            let ok = installer.pluginRestore(full: full)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.phase = ok ? .idle : .failed
+                self.pluginBusy = false
+                self.busy = false
+                self.pluginStepLabel = ""
+                self.pluginMessage = ok ? "原厂恢复完成。" : "原厂恢复未完成，见上方日志。"
+                self.refreshStatus()
+            }
+        }
+    }
+
+    func pluginSelect() { runAnalogRX("切换到插件模拟输入") { $0.pluginSelectAnalog() } }
+    func pluginDeselect() { runAnalogRX("切回原生画面") { $0.pluginDeselectAnalog() } }
+    func pluginApplyFrequency() {
+        let frequency = pluginFrequency
+        runAnalogRX("设置插件频点 \(frequency) MHz") { $0.pluginSetFrequency(frequency) }
+    }
+
     // MARK: - Reverse cast (Mac screen -> goggles over USB)
 
     func toggleReverseCast() {
@@ -321,17 +455,21 @@ final class AnalogPanelModel: ObservableObject {
     }
 
     func refreshStatus() {
-        guard !busy, !pollInFlight, let installer else { return }
+        guard !busy, !pluginBusy, !pollInFlight, let installer else { return }
         pollInFlight = true
+        let wantsAnalogRX = pluginAvailable
         Task.detached(priority: .utility) {
             let newStatus = installer.status()
             let tools = newStatus.adbPresent ? installer.deviceToolsStatus() : AnalogInstaller.DeviceToolsStatus()
+            let plugin = wantsAnalogRX ? installer.pluginStatus() : AnalogRXStatus()
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.status = newStatus
                 self.deviceStatus = tools
+                if wantsAnalogRX { self.pluginStatus = plugin }
                 self.pollInFlight = false
                 self.maybeAutoInstall()
+                self.maybeAutoPluginInstall()
             }
         }
     }
@@ -370,9 +508,9 @@ struct AnalogPanel: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.busy)
+                    .disabled(model.busy || model.pluginStatus.hooksInstalled)
                     Button("恢复原厂") { model.restore() }
-                        .disabled(model.busy || !model.status.adbPresent)
+                        .disabled(model.busy || !model.status.adbPresent || model.pluginStatus.hooksInstalled)
                 }
                 .controlSize(.large)
                 Button {
@@ -383,11 +521,18 @@ struct AnalogPanel: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(model.busy || (!model.status.adbPresent && !model.status.usbPresent))
+                .disabled(model.busy || model.pluginStatus.hooksInstalled
+                          || (!model.status.adbPresent && !model.status.usbPresent))
                 Text("顺序：写 SD 的 ham_cfg_support/清 CE → 安装模拟接收 → FCC 标记/国家码 US + 关 GPS。没有 ADB 时安装会先尝试 DUML 开启。FCC 需断电重启验证。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if model.pluginStatus.hooksInstalled {
+                    Text("已检测到Analog RX 插件（/vendor 钩子）：上面的自研易失注入已停用，避免两套 UI 互相踩。要回到自研路线，先在下面对Analog RX 插件点「恢复原厂」。")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Toggle("连接眼镜后自动安装", isOn: $model.autoInstall)
                     .toggleStyle(.switch)
                     .controlSize(.small)
@@ -406,6 +551,82 @@ struct AnalogPanel: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                Divider()
+                Label("Analog RX 插件（Derek）", systemImage: "shippingbox")
+                    .font(.headline)
+                if model.pluginAvailable {
+                    Text(model.pluginStatus.stateSummary)
+                        .font(.callout)
+                        .foregroundStyle(model.pluginStatus.installed ? Color.primary : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if model.pluginStatus.adbPresent {
+                        Text(model.pluginDetailLine)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Toggle("插上 USB 后自动刷写插件", isOn: $model.autoPluginInstall)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    if model.pluginBusy, model.pluginStepTotal > 0 {
+                        ProgressView(value: Double(model.pluginStepIndex),
+                                     total: Double(max(model.pluginStepTotal, 1)))
+                        Text("步骤 \(model.pluginStepIndex)/\(model.pluginStepTotal) · \(model.pluginStepLabel)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 8) {
+                        Button {
+                            model.pluginInstall()
+                        } label: {
+                            if model.pluginBusy {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text(model.pluginStatus.installed ? "重装 Analog RX 插件" : "安装 Analog RX 插件")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.busy)
+                        Button("恢复原厂（卸钩子）") { model.pluginRestore(full: false) }
+                            .disabled(model.busy || !model.pluginStatus.adbPresent)
+                    }
+                    .controlSize(.large)
+                    if model.pluginStatus.installed {
+                        HStack(spacing: 8) {
+                            Button("切到模拟") { model.pluginSelect() }
+                                .buttonStyle(.borderedProminent)
+                            Button("切回原生") { model.pluginDeselect() }
+                        }
+                        .controlSize(.small)
+                        .disabled(model.busy || !model.pluginStatus.adbPresent)
+                        HStack(spacing: 6) {
+                            TextField("MHz", value: $model.pluginFrequency, format: .number)
+                                .frame(width: 62)
+                            Button("设置频点") { model.pluginApplyFrequency() }
+                        }
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .disabled(model.busy || !model.pluginStatus.adbPresent)
+                    }
+                    Button(role: .destructive) {
+                        model.pluginRestore(full: true)
+                    } label: {
+                        Text("彻底恢复原厂（删 visor 运行时 + 关 ADB）")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(model.busy || !model.pluginStatus.adbPresent)
+                    if let message = model.pluginMessage {
+                        Text(message).font(.caption).foregroundStyle(.orange)
+                    }
+                    Text("Analog RX 插件是持久安装：写 /blackbox/system/visor 运行时和 /vendor 的 5 个开机钩子，只支持 fw 01.00.1600（build 38460）。安装会重启眼镜，并与上面的自研易失注入互斥（安装前会先停掉 SDR 守护进程）。「恢复原厂（卸钩子）」恢复 /vendor/default.prop 并移走钩子；「彻底恢复」还会删运行时并把 ADB 关闭。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("App 未打包Analog RX 插件载荷（ThirdParty/AnalogRX-Plugin）；用 scripts/build-app.sh 重新构建后可用。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 Divider()
                 Label("FCC / HAM（microSD）", systemImage: "sdcard")
                     .font(.headline)

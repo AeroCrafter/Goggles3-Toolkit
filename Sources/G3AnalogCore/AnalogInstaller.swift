@@ -68,7 +68,12 @@ public final class AnalogInstaller: @unchecked Sendable {
     }
 
     public let resources: URL
-    private let log: @Sendable (String) -> Void
+    let log: @Sendable (String) -> Void
+
+    /// Optional progress hook for the plugin flows: `(step, total, label)`.
+    /// Called from the installer thread, so callers must hop to their own
+    /// isolation (the apps marshal it onto the main actor).
+    public var onStep: (@Sendable (Int, Int, String) -> Void)?
 
     public init(resources: URL, log: @escaping @Sendable (String) -> Void = { _ in }) {
         self.resources = resources
@@ -77,22 +82,22 @@ public final class AnalogInstaller: @unchecked Sendable {
 
     // MARK: - Paths
 
-    private var adbURL: URL { resources.appendingPathComponent("adb") }
+    var adbURL: URL { resources.appendingPathComponent("adb") }
     private var dumlURL: URL { resources.appendingPathComponent("g3-duml-adb") }
     private var sdrURL: URL { resources.appendingPathComponent("sdr", isDirectory: true) }
     private var prebuiltURL: URL { resources.appendingPathComponent("prebuilt", isDirectory: true) }
-    private var deviceURL: URL { resources.appendingPathComponent("device", isDirectory: true) }
+    var deviceURL: URL { resources.appendingPathComponent("device", isDirectory: true) }
     private var shramkoURL: URL { resources.deletingLastPathComponent().appendingPathComponent("shramko", isDirectory: true) }
     private var reverseProcess: Process?
 
     // MARK: - Process helpers
 
-    private struct ProcessResult {
+    struct ProcessResult {
         var status: Int32
         var output: String
     }
 
-    private func environment(extraPythonPath: Bool = false) -> [String: String] {
+    func environment(extraPythonPath: Bool = false) -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         var paths = [resources.path, sdrURL.path]
         if let existing = env["PATH"], !existing.isEmpty { paths.append(existing) }
@@ -102,9 +107,10 @@ public final class AnalogInstaller: @unchecked Sendable {
     }
 
     @discardableResult
-    private func run(_ executable: URL,
+    func run(_ executable: URL,
                      _ arguments: [String],
                      cwd: URL? = nil,
+                     timeout: TimeInterval? = nil,
                      stream: ((String) -> Void)? = nil) -> ProcessResult {
         let process = Process()
         process.executableURL = executable
@@ -131,17 +137,30 @@ public final class AnalogInstaller: @unchecked Sendable {
             handle.readabilityHandler = nil
             return ProcessResult(status: -1, output: "launch failed: \(error.localizedDescription)")
         }
+        var watchdog: DispatchSourceTimer?
+        if let timeout {
+            let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+            timer.schedule(deadline: .now() + timeout)
+            timer.setEventHandler { if process.isRunning { process.terminate() } }
+            timer.resume()
+            watchdog = timer
+        }
         process.waitUntilExit()
+        watchdog?.cancel()
         handle.readabilityHandler = nil
         return ProcessResult(status: process.terminationStatus, output: collected)
     }
 
-    private func adb(_ arguments: [String], stream: ((String) -> Void)? = nil) -> ProcessResult {
-        run(adbURL, arguments, stream: stream)
+    func adb(_ arguments: [String],
+             timeout: TimeInterval? = nil,
+             stream: ((String) -> Void)? = nil) -> ProcessResult {
+        run(adbURL, arguments, timeout: timeout, stream: stream)
     }
 
-    private func adbShell(_ command: String, stream: ((String) -> Void)? = nil) -> ProcessResult {
-        adb(["shell", command], stream: stream)
+    func adbShell(_ command: String,
+                  timeout: TimeInterval? = nil,
+                  stream: ((String) -> Void)? = nil) -> ProcessResult {
+        adb(["shell", command], timeout: timeout, stream: stream)
     }
 
     // MARK: - Device discovery
@@ -170,7 +189,7 @@ public final class AnalogInstaller: @unchecked Sendable {
         run(dumlURL, ["--presence"]).status == 0
     }
 
-    private func waitForADB(timeout: TimeInterval) -> Bool {
+    func waitForADB(timeout: TimeInterval) -> Bool {
         let start = Date()
         let deadline = start.addingTimeInterval(timeout)
         var restartedServer = false
@@ -213,7 +232,7 @@ public final class AnalogInstaller: @unchecked Sendable {
 
     // MARK: - Payload deployment
 
-    private func push(_ source: URL, to remote: String) {
+    func push(_ source: URL, to remote: String) {
         let r = adb(["push", source.path, remote])
         if r.status != 0 {
             log("推送失败 \(source.lastPathComponent): \(r.output.trimmingCharacters(in: .whitespacesAndNewlines))")
@@ -267,7 +286,7 @@ public final class AnalogInstaller: @unchecked Sendable {
 
     // MARK: - Python finder
 
-    private func pythonExecutable() -> URL? {
+    func pythonExecutable() -> URL? {
         let candidates = ["/usr/bin/python3", "/usr/local/bin/python3",
                           "/opt/homebrew/bin/python3", "/usr/bin/python"]
         for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
@@ -278,7 +297,7 @@ public final class AnalogInstaller: @unchecked Sendable {
     }
 
     /// The SPARROW2 UART console is a raw binary stream; keep only readable lines.
-    private static func sanitize(_ line: String) -> String {
+    static func sanitize(_ line: String) -> String {
         let scalars = line.unicodeScalars.filter { scalar in
             scalar.value >= 0x20 && scalar.value < 0x7F || scalar.value > 0x9F
         }

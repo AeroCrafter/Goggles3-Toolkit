@@ -1,0 +1,11 @@
+#
+# ADDITIONAL VENDOR DEFAULT PROPERTIES
+#
+ro.vndk.version=28
+ro.vndk.lite=true
+ro.dji.build.version=10.00.67.17
+ro.logd.kernel=false
+persist.logd.timestamp=monotonic
+ro.logd.size.stats=64K
+log.tag.stats_log=I
+ro.boot.json=/vendor/lib64/visor-gui.json

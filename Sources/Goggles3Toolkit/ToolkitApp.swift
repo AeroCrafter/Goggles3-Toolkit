@@ -8,11 +8,14 @@ struct ToolkitApp: App {
 
     var body: some Scene {
         Window("Goggles3 Toolkit", id: "preview") {
-            ToolkitView(model: delegate.model, analog: delegate.analog)
+            ToolkitView(model: delegate.model, analog: delegate.analog, remote: delegate.remote)
                 .frame(minWidth: 820, minHeight: 488)
                 .task {
+                    var tick = 0
                     while !Task.isCancelled {
                         delegate.model.refresh()
+                        if tick % 4 == 0 { delegate.remote.refreshAvailability() }
+                        tick += 1
                         try? await Task.sleep(for: .milliseconds(750))
                     }
                 }
@@ -41,6 +44,7 @@ struct ToolkitApp: App {
 final class ToolkitDelegate: NSObject, NSApplicationDelegate {
     let model = PreviewModel()
     let analog = AnalogPanelModel()
+    let remote = RemoteInputModel()
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
@@ -55,6 +59,7 @@ final class ToolkitDelegate: NSObject, NSApplicationDelegate {
 private struct ToolkitView: View {
     let model: PreviewModel
     @ObservedObject var analog: AnalogPanelModel
+    let remote: RemoteInputModel
     @State private var fullScreen = false
 
     private let accent = Color(red: 0.34, green: 0.83, blue: 0.73)
@@ -103,9 +108,47 @@ private struct ToolkitView: View {
                     .disabled(model.phase != .playing)
                 }
             }
+            GeometryReader { geo in
             ZStack {
                 Color.black
                 VideoSurface(videoLayer: model.videoLayer)
+                if model.phase == .playing {
+                    // Click-to-tap: map a click inside the fitted 1920x1080 video
+                    // to goggles display coordinates and inject a tap.
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            let size = geo.size
+                            let videoAspect = 1920.0 / 1080.0
+                            let viewAspect = size.width / max(size.height, 1)
+                            var w = size.width
+                            var h = size.height
+                            var ox = 0.0, oy = 0.0
+                            if viewAspect > videoAspect {
+                                w = size.height * videoAspect
+                                ox = (size.width - w) / 2
+                            } else {
+                                h = size.width / videoAspect
+                                oy = (size.height - h) / 2
+                            }
+                            let x = (location.x - ox) / w * 1920.0
+                            let y = (location.y - oy) / h * 1080.0
+                            guard x >= 0, x < 1920, y >= 0, y < 1080, remote.available else { return }
+                            remote.tap(x: Int(x), y: Int(y))
+                        }
+                    VStack {
+                        Spacer()
+                        HStack(spacing: 14) {
+                            Button("返回 BACK", systemImage: "arrow.uturn.backward") { remote.send(.back) }
+                            Button("确认 OK", systemImage: "checkmark.circle") { remote.send(.ok) }
+                        }
+                        .controlSize(.large)
+                        .buttonStyle(.borderedProminent)
+                        .tint(.black.opacity(0.55))
+                        .disabled(!remote.available)
+                        .padding(.bottom, 24)
+                    }
+                }
                 if model.phase != .playing {
                     VStack(spacing: 12) {
                         if model.phase == .connecting || model.phase == .stopping {
@@ -121,6 +164,7 @@ private struct ToolkitView: View {
                     }
                     .padding(24)
                 }
+            }
             }
             .accessibilityLabel("眼镜视频预览")
             .clipShape(RoundedRectangle(cornerRadius: fullScreen ? 0 : 14))

@@ -6,6 +6,10 @@ import G3AnalogCore
 //   g3-analog --resources <dir> --install [--no-scan]
 //   g3-analog --resources <dir> --status
 //   g3-analog --resources <dir> --restore
+//   g3-analog --resources <dir> --plugin-status|--plugin-verify|--plugin-plan
+//   g3-analog --resources <dir> --plugin-install [--mhz N]
+//   g3-analog --resources <dir> --plugin-select [--mhz N] | --plugin-deselect | --plugin-frequency N
+//   g3-analog --resources <dir> --plugin-restore | --plugin-restore-full
 
 func argumentValue(_ name: String) -> String? {
     let args = CommandLine.arguments
@@ -19,7 +23,7 @@ let resourcesPath = argumentValue("--resources")
     ?? ""
 
 guard !resourcesPath.isEmpty else {
-    FileHandle.standardError.write(Data("usage: g3-analog --resources <dir> [--install|--status|--restore|--tools-status|--gps-off|--gps-on|--fcc-on|--fcc-off|--fcc-gps-off|--reverse-shramko [--source test] [--seconds N]|--reverse-stop]\n".utf8))
+    FileHandle.standardError.write(Data("usage: g3-analog --resources <dir> [--install|--status|--restore|--tools-status|--gps-off|--gps-on|--fcc-on|--fcc-off|--fcc-gps-off|--reverse-shramko [--source test] [--seconds N]|--reverse-stop|--plugin-status|--plugin-verify|--plugin-plan|--plugin-plan-restore|--plugin-plan-restore-full|--plugin-install [--mhz N]|--plugin-select [--mhz N]|--plugin-deselect|--plugin-frequency N|--plugin-restore|--plugin-restore-full]\n".utf8))
     exit(2)
 }
 
@@ -37,6 +41,55 @@ if args.contains("--status") {
 
 if args.contains("--restore") {
     exit(installer.restore() ? 0 : 1)
+}
+
+// MARK: - Analog RX store plugin (bundled payload)
+if args.contains("--plugin-verify") {
+    exit(installer.pluginVerifyPayload() ? 0 : 1)
+}
+if args.contains("--plugin-status") {
+    guard installer.pluginAvailable() else {
+        FileHandle.standardError.write(Data("no bundled Analog RX payload under <resources>/plugin\n".utf8))
+        exit(2)
+    }
+    let status = installer.pluginStatus()
+    print("plugin_adb=\(status.adbPresent) usb=\(status.usbPresent) build=\(status.buildLabel) "
+          + "default_prop=\(status.defaultPropState) hooks=\(status.hooksInstalled) "
+          + "runtime=\(status.runtimePresent) daemon=\(status.daemonOnline) "
+          + "selected=\(status.selected) active=\(status.active) phase=\(status.phase) "
+          + "freq=\(status.frequencyMHz.map(String.init) ?? "-")")
+    print(status.stateSummary)
+    exit(status.adbPresent ? 0 : 1)
+}
+if args.contains("--plugin-plan") {
+    for line in installer.pluginInstallPlan() { print(line) }
+    exit(installer.pluginAvailable() ? 0 : 2)
+}
+if args.contains("--plugin-plan-restore") {
+    for line in installer.pluginRestorePlan(full: false) { print(line) }
+    exit(0)
+}
+if args.contains("--plugin-plan-restore-full") {
+    for line in installer.pluginRestorePlan(full: true) { print(line) }
+    exit(0)
+}
+if args.contains("--plugin-install") {
+    let mhz = argumentValue("--mhz").flatMap(Int.init)
+    exit(installer.pluginInstall(frequencyMHz: mhz) ? 0 : 1)
+}
+if args.contains("--plugin-select") {
+    let mhz = argumentValue("--mhz").flatMap(Int.init)
+    exit(installer.pluginSelectAnalog(frequencyMHz: mhz) ? 0 : 1)
+}
+if args.contains("--plugin-deselect") { exit(installer.pluginDeselectAnalog() ? 0 : 1) }
+if let mhz = argumentValue("--plugin-frequency").flatMap(Int.init) {
+    exit(installer.pluginSetFrequency(mhz) ? 0 : 1)
+}
+if args.contains("--plugin-restore-full") {
+    exit(installer.pluginRestore(full: true) ? 0 : 1)
+}
+if args.contains("--plugin-restore") {
+    exit(installer.pluginRestore(full: false) ? 0 : 1)
 }
 
 if args.contains("--tools-status") {

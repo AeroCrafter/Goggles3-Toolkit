@@ -10,6 +10,7 @@ let package = Package(
         .executable(name: "g3-usb-probe", targets: ["G3USBProbe"]),
         .executable(name: "g3-iq-decode", targets: ["G3IQDecode"]),
         .executable(name: "g3-analog", targets: ["G3Analog"]),
+        .executable(name: "AnalogRXInstaller", targets: ["AnalogRXInstaller"]),
         .executable(name: "g3-duml-adb", targets: ["G3DumlAdb"]),
     ],
     targets: [
@@ -29,11 +30,15 @@ let package = Package(
             linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreFoundation")]
         ),
         .executableTarget(name: "G3Analog", dependencies: ["G3AnalogCore"], path: "Sources/G3Analog"),
+        .executableTarget(name: "AnalogRXInstaller", dependencies: ["G3AnalogCore"],
+                          path: "Sources/AnalogRXInstaller",
+                          swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(
             name: "G3DumlAdb",
             path: "Sources/G3DumlAdb",
             linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreFoundation")]
         ),
+        .testTarget(name: "G3AnalogCoreTests", dependencies: ["G3AnalogCore"]),
         .testTarget(name: "GogglesVideoTests", dependencies: ["GogglesVideo"]),
         .testTarget(name: "AnalogVideoTests", dependencies: ["AnalogVideo"]),
     ]

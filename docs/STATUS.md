@@ -1,3 +1,53 @@
+# 项目状态（2026-12-12 更新）
+
+## 当前主线：Analog RX 插件（Derek）已进入 App
+
+- **已完成**：从 `FIVAHelper.exe` 解出Analog RX 插件载荷并打包进 `dist/Goggles3 Toolkit.app`
+  （`ThirdParty/AnalogRX-Plugin` → `Contents/Resources/analog/plugin`）；App 侧「Analog RX 插件 ·
+  Analog RX（Analog RX）」支持 安装 / 状态 / 切模拟 / 切回原生 / 设频点 / 恢复原厂（卸钩子）/
+  彻底恢复；CLI `g3-analog --plugin-*` 可用；载荷 20 个文件 sha256 逐个校验，防篡改；
+  `swift test` 覆盖离线校验与状态文案。
+- **未验证**：真机端到端（当前没有眼镜连在 Mac 上）。下一步：接上 fw 01.00.1600（build 38460）
+  的 G3 → `--plugin-status` → `--plugin-install` → 记录证据 → 验证两条恢复路径。
+- **规格**：命令级安装/恢复/控制见 [ANALOG-RX-PLUGIN-SPEC.md](ANALOG-RX-PLUGIN-SPEC.md)；
+  与自研路线的架构对比、复盘、下次逆向 Playbook 见
+  [RETRO-ANALOG-RX-VS-DIY.md](RETRO-ANALOG-RX-VS-DIY.md)。
+- **工具**：[tools/reverse/](../tools/reverse/README.md)（PyInstaller 解包、ipk 解包、
+  流程与设备安全纪律）。
+- **macOS 下载版已发布**（2026-12-12，v1.1.0）：`Analog RX Installer` 独立安装器
+  （裁剪版，约 15 MB）→ DMG `dist/AnalogRX-Installer-macOS-arm64.dmg`
+  （sha256 `96ef2e3eb7d09f1f3fce2f059ab8d23562e71e9f3be2dce20a795689dbae0cc7`），
+  已上线 <https://aerocrafter.me/projects/analogrx>（Windows 入口指向商店）。
+  v1.1.0 增加「插上 USB 自动刷写」、8 步进度 + 预检 chips、「彻底恢复」二次确认；
+  Toolkit App 也加了插件自动刷写开关。发布流程见 [RELEASE.md](RELEASE.md)。
+- **参考研究**：Windows 的 OpenGoggles（MIT）机制与可借鉴点记在
+  [OPEN-GOGGLES-STUDY.md](OPEN-GOGGLES-STUDY.md)（主线仍是 visor 插件）。
+
+## 自研路线（内部 SDR 注入）现状
+
+- 仍是**易失**方案：DUML ADB → permissive（写内核 selinux_state）→ ptrace 注入原厂 UI
+  / SDR bringup → 断电即原厂。已验证到「无 VTX 雪花/搜索页/全屏显示」，
+  原厂列表 ANALOG 行与真实 VTX 出图仍未收尾。
+- 与Analog RX 插件**互斥**：App 检测到 `/vendor` 钩子时会自动停用自研一键安装。
+- **路线已定（2026-12-12）**：Analog RX 插件为主线；自研保留为研究/回退工具链，不再投入新功能。
+- **版权已确认**：朋友是 Visor 作者/开发者、用户是共同开发者，插件是自研产品，
+  载荷可随 App 分发（见 `ThirdParty/AnalogRX-Plugin/NOTICE.md`）。
+- **近期没有真机/不方便断电**：优先做离线能力（dry-run、载荷校验、状态文案、离线回放），
+  真机验收等设备可用再排。
+
+## 下一步（Mac 侧，不需要真机）
+
+1. `--plugin-plan` / `--plugin-plan-restore(-full)` 离线 dry-run（已完成）；
+2. 给 adb 调用做注入点/假 adb，离线回放 install→restore 的命令序列与失败分支；
+3. App 首屏「Analog RX 插件已装 / 自研已注入 / 都没有」状态卡（当前只有按钮禁用+提示）；
+4. `install → status → restore(hooks) → install → restore(full)` 幂等回归脚本；
+5. 等设备可用时：`--plugin-status` → `--plugin-install` → 证据 → 两条恢复路径验收。
+
+---
+
+<details>
+<summary>历史状态（2026-12-08 03:00，保留原文）</summary>
+
 # 项目状态（2026-12-08 03:00）
 
 ## 目标
@@ -32,3 +82,5 @@
 ## 为什么不用 Visor
 付费闭源；破解安装器涉及侵权且有刷坏设备风险；我们已自研到"只差真实 VTX 信号"
 的阶段，接收/解调/显示链路与原方案同架构且全部可逆（断电即回原厂）。
+
+</details>

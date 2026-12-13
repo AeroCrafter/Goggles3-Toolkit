@@ -2,6 +2,24 @@
 
 在 Mac 上通过 USB 观看、全屏显示和录制 DJI Goggles 3 的实时画面。App 会识别设备，在停播或断开时释放 USB。视频在本机解码。当前支持一副眼镜，Mac 需要运行 macOS 14 或更新版本。
 
+## 下载
+
+- **macOS · Analog RX Installer**：<https://aerocrafter.me/projects/analogrx>
+  （DMG，macOS 14+ / Apple Silicon；ad-hoc 签名，首次打开需右键 → 打开，或
+  `xattr -dr com.apple.quarantine "/Applications/Analog RX Installer.app"`）
+- **Windows · 商店助手**：<https://fivasystem.top/#/market>（免费领取授权后按页面指引安装）
+- **完整工具箱（macOS）**：`bash scripts/build-app.sh` → `dist/Goggles3 Toolkit.app`
+  （投屏 / 录制 / FCC / 自研内部 SDR 实验 + Analog RX 插件安装）
+
+下载用的 macOS 安装器是工具箱的裁剪版（只带插件安装/控制/恢复所需资源，约 15 MB）：
+
+```sh
+bash scripts/build-installer-app.sh          # → dist/Analog RX Installer.app
+bash scripts/package-dmg.sh                  # → dist/AnalogRX-Installer-macOS-arm64.dmg
+```
+
+发布流程（改版本号 → 重打包 → 传到个人网站 → 校验线上哈希）见 [docs/RELEASE.md](docs/RELEASE.md)。
+
 ## 投屏
 
 1. 打开 `dist/Goggles3 Toolkit.app`，用 USB 数据线连接已开机的 Goggles 3。如果 DJI Assistant 2 正占用 USB，在它空闲时退出。
@@ -78,6 +96,58 @@ App 面板与真机验证截图见 [docs/ANALOG-FLASH.md](docs/ANALOG-FLASH.md)�
 设备端载荷为 vendored MIT 代码（[LAP87/OpenDJI](https://github.com/LAP87/OpenDJI)），本仓库提供
 macOS 重建脚本与预编译产物：`bash scripts/build-analog-payload.sh`。完整逆向说明、证据、风险与
 未完成项见 [docs/ANALOG-FLASH.md](docs/ANALOG-FLASH.md)。
+
+## Analog RX 插件（macOS 安装器，持久安装）
+
+侧边栏「Analog RX 插件（Derek）」把我们在 **商店**（`https://fivasystem.top/`）
+发布的 Analog RX 插件直接装进眼镜：载荷从官方 Windows 安装器 `FIVAHelper.exe` 解出后
+随 App 打包（`ThirdParty/AnalogRX-Plugin`，约 10 MB），Mac 上不再依赖 Windows 助手。
+
+- **和上面的「模拟接收（内部 SDR）」是两条路线**：上面的自研注入是易失的（断电恢复，
+  显示/DSP 依赖 process 状态）；Analog RX 插件是**持久安装**：opkg 装 `pluginloader` 运行时到
+  `/blackbox/system/visor`，并在 `/vendor` 写 5 个开机钩子，开机即进 visor GUI + Analog RX
+  菜单（调频/频道、一键搜索、DVR）。两条路线互斥：点「安装 Analog RX 插件」会先停掉 SDR 守护进程。
+- **要求**：G3 / `e3t_zv902` / **fw 01.00.1600（`ro.build.version.incremental=38460`）**；
+  root ADB（App 会先用 DUML 打开）；电量建议 > 20%，安装最后会自动重启一次。
+- **插上就刷**：独立安装器和 Toolkit 都默认开启「插上 USB 自动刷写」——检测到支持固件且
+  未安装的眼镜后，自动完成 DUML 开 ADB → permissive → 推送 → 安装 → 重启 → 验证 → 切模拟；
+  每次连接最多自动尝试 2 次，装好后不会重复。也可以关掉开关手动点「一键刷写插件」。
+- **按钮**：`安装 Analog RX 插件`（校验内置载荷 → permissive → 推送 → 设备端 `device_install.sh`
+  → 重启 → 验证 `pluginloaderctl` → 切到模拟）；`切到模拟 / 切回原生`；
+  `设置频点`（5470–5945 MHz，设备端 schema 支持的范围）；`恢复原厂（卸钩子）`；`彻底恢复原厂（删 visor 运行时 + 关 ADB）`。
+- **恢复**：只卸钩子 = 恢复原厂 `/vendor/default.prop`（sha `4f9f2793…`）并把 4 个
+  `libvisor-*` 钩子移到 `/data/local/tmp/g3reset/removed-<时间>/`，重启后回到原厂 UI；
+  彻底恢复 = 再删 `/blackbox/system/visor` 与 visor 痕迹，并 `adb_enabled=0`。
+- **打包**：`bash scripts/build-app.sh` 会把 `ThirdParty/AnalogRX-Plugin/` 复制到
+  `Goggles3 Toolkit.app/Contents/Resources/analog/plugin/`；独立下载版用
+  `bash scripts/build-installer-app.sh`（→ `dist/Analog RX Installer.app`）和
+  `bash scripts/package-dmg.sh`（→ `dist/AnalogRX-Installer-macOS-arm64.dmg`）。
+  App 安装前用 `manifest.sha256` 逐个文件校验，载荷被改动会拒绝安装。
+- 参考研究（第二来源，Windows 的 OpenGoggles / 持久 root 思路）见
+  [docs/OPEN-GOGGLES-STUDY.md](docs/OPEN-GOGGLES-STUDY.md)；
+- 逆向出的精确安装/恢复/控制命令、ipk 清单与风险见 [docs/ANALOG-RX-PLUGIN-SPEC.md](docs/ANALOG-RX-PLUGIN-SPEC.md)；
+  与自研路线的架构对比、复盘和下次逆向的 Playbook 见 [docs/RETRO-ANALOG-RX-VS-DIY.md](docs/RETRO-ANALOG-RX-VS-DIY.md)；
+  可复用的解包/校验工具与设备安全纪律见 [tools/reverse/README.md](tools/reverse/README.md)；
+  载荷来源、宿主安装器哈希与归属见 `ThirdParty/AnalogRX-Plugin/NOTICE.md`。
+
+命令行等价（App 里同一套逻辑，便于无界面调试/真机验收）：
+
+```sh
+swift build --product g3-analog
+BIN="$(swift build --show-bin-path)/g3-analog"
+RES="dist/Goggles3 Toolkit.app/Contents/Resources/analog"
+"$BIN" --resources "$RES" --plugin-verify              # 校验 App 内置载荷
+"$BIN" --resources "$RES" --plugin-plan                # dry-run：打印安装计划（不碰设备）
+"$BIN" --resources "$RES" --plugin-plan-restore        # dry-run：恢复计划（卸钩子）
+"$BIN" --resources "$RES" --plugin-plan-restore-full   # dry-run：彻底恢复计划
+"$BIN" --resources "$RES" --plugin-status              # 读插件/钩子/运行时状态
+"$BIN" --resources "$RES" --plugin-install --mhz 5865  # 安装（会重启眼镜）
+"$BIN" --resources "$RES" --plugin-select --mhz 5865   # 切到模拟
+"$BIN" --resources "$RES" --plugin-deselect            # 切回原生画面
+"$BIN" --resources "$RES" --plugin-frequency 5865      # 只改频点
+"$BIN" --resources "$RES" --plugin-restore             # 恢复原厂（卸钩子）
+"$BIN" --resources "$RES" --plugin-restore-full        # 彻底恢复（删运行时 + 关 ADB）
+```
 
 ## 眼镜工具箱：FCC / GPS / Mac 侧模拟控制
 
