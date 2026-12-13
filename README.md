@@ -9,7 +9,9 @@
     首次打开需右键 → 打开，或 `xattr -dr com.apple.quarantine "/Applications/Analog RX Installer.app"`）
   - Windows：`AnalogRX-Windows.exe`（45.4 MB，商店助手原包改名，Windows 10/11；
     需要商店账号领取免费授权）
-  - 两个文件都由站点 `/downloads/*` 路由从 Cloudflare R2 直出，点按钮即下载。
+  - 两个文件托管在 GitHub Releases，点按钮直接下载文件（不经过商店页面）：
+    <https://github.com/AeroCrafter/analog-rx/releases/latest>
+  - （备选）以后要改回自己域名直链，用 R2 方案：见 [docs/DOWNLOADS-R2.md](docs/DOWNLOADS-R2.md)。
 - **完整工具箱（macOS）**：`bash scripts/build-app.sh` → `dist/Goggles3 Toolkit.app`
   （投屏 / 录制 / FCC / 自研内部 SDR 实验 + Analog RX 插件安装）
 

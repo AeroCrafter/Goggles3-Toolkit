@@ -14,12 +14,15 @@
   [RETRO-ANALOG-RX-VS-DIY.md](RETRO-ANALOG-RX-VS-DIY.md)。
 - **工具**：[tools/reverse/](../tools/reverse/README.md)（PyInstaller 解包、ipk 解包、
   流程与设备安全纪律）。
-- **macOS 下载版已发布**（2026-12-12，v1.1.0）：`Analog RX Installer` 独立安装器
-  （裁剪版，约 15 MB）→ DMG `dist/AnalogRX-macOS.dmg`
-  （sha256 `96ef2e3eb7d09f1f3fce2f059ab8d23562e71e9f3be2dce20a795689dbae0cc7`），
-  已上线 <https://aerocrafter.me/projects/analogrx>（Windows 入口指向商店）。
-  v1.1.0 增加「插上 USB 自动刷写」、8 步进度 + 预检 chips、「彻底恢复」二次确认；
-  Toolkit App 也加了插件自动刷写开关。发布流程见 [RELEASE.md](RELEASE.md)。
+- **下载版已发布**（2026-12-13，v1.1.0）：`Analog RX Installer`（macOS，约 15 MB）
+  与商店助手改名版（Windows，45.4 MB）统一命名后托管在 GitHub Releases：
+  <https://github.com/AeroCrafter/analog-rx/releases/latest>
+  - macOS `AnalogRX-macOS.dmg` sha256 `294bca9d7ac2a1143cf33ef720b5b29036d5e5bc0423333fd23d0ef9fcb37225`
+  - Windows `AnalogRX-Windows.exe` sha256 `3ccddb00bc987cd8deb921bf6b9e7df60f8da9ce190b68bac5df0288618c6ddd`
+  - 站点下载页（按钮直接下载文件，不跳商店）：<https://aerocrafter.me/projects/analogrx>
+  - v1.1.0 含「插上 USB 自动刷写」、8 步进度 + 预检 chips、「彻底恢复」二次确认；
+    Toolkit App 也有插件自动刷写开关。发布流程见 [RELEASE.md](RELEASE.md)；
+  以后想改回自己域名直链再看 [DOWNLOADS-R2.md](DOWNLOADS-R2.md)。
 - **参考研究**：Windows 的 OpenGoggles（MIT）机制与可借鉴点记在
   [OPEN-GOGGLES-STUDY.md](OPEN-GOGGLES-STUDY.md)（主线仍是 visor 插件）。
 

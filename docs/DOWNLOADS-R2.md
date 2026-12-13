@@ -1,3 +1,11 @@
+# 备用方案：Cloudflare R2 + Worker 直链（当前使用 GitHub Releases）
+
+> **当前状态（2026-12-13）**：下载文件托管在 GitHub Releases
+> `AeroCrafter/analog-rx`，站点按钮直接链到 `releases/latest/download/<文件名>`。
+> 这份文档保留给「以后想改回自己域名直链」时使用（需要先启用 R2）。
+>
+> R2 未启用时调用会报 `Please enable R2 through the Cloudflare Dashboard`。
+
 # 下载托管：Cloudflare R2 + Worker 直链
 
 站点按钮指向 `https://aerocrafter.me/downloads/<文件名>`，由 `Front Page/worker/index.mjs`
