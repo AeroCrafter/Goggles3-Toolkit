@@ -8,7 +8,7 @@
 | 平台 | 文件名 | 来源 |
 |---|---|---|
 | macOS | `AnalogRX-macOS.dmg` | 本仓库构建（裁剪版安装器） |
-| Windows | `AnalogRX-Windows.exe` | 商店助手原包 `FIVAHelper.exe` 改名（不要改动内容） |
+| Windows | `AnalogRX-Windows.exe` | Analog RX for Windows，使用新版窗口标题和主标题 |
 
 两个文件托管在 **GitHub Releases**（公开仓库 `AeroCrafter/analog-rx`），站点按钮直接链到
 `releases/latest/download/<文件名>`，点按钮即下载文件，不经过商店页面。
@@ -43,7 +43,10 @@ bash scripts/build-installer-app.sh
 bash scripts/package-dmg.sh
 
 # 6) 整理两个下载文件（统一命名 + SHA256SUMS）
-bash scripts/prepare-downloads.sh [~/Downloads/FIVAHelper.exe]
+# 只迁移原 v1.1.0 Windows 包的两处界面标题。保留原文件，使用 CPython 3.12。
+mkdir -p dist/preview
+python3.12 scripts/brand-windows.py dist/downloads/AnalogRX-Windows.exe dist/preview/AnalogRX-Windows.exe
+bash scripts/prepare-downloads.sh dist/preview/AnalogRX-Windows.exe
 ```
 
 产物：

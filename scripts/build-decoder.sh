@@ -33,7 +33,7 @@ if [[ ! -x "$arch_cache/ffmpeg" || ! -f "$arch_cache/recipe" || "$(cat "$arch_ca
             --disable-everything --disable-autodetect --disable-network --disable-doc \
             --disable-debug --disable-x86asm --disable-ffplay --disable-ffprobe \
             --disable-shared --enable-static --enable-ffmpeg \
-            --enable-demuxer=h264 --enable-parser=h264 --enable-decoder=h264 \
+            --enable-demuxer=h264,mjpeg --enable-parser=h264,mjpeg --enable-decoder=h264,mjpeg \
             --enable-encoder=rawvideo --enable-muxer=rawvideo --enable-protocol=pipe \
             --enable-filter=scale,format,null,trim
         jobs="$(sysctl -n hw.logicalcpu)"

@@ -1,4 +1,5 @@
 import Foundation
+import GogglesLink
 
 /// Drives the "Goggles 3 internal SDR" install pipeline from a Mac app/CLI.
 ///
@@ -176,12 +177,7 @@ public final class AnalogInstaller: @unchecked Sendable {
     }
 
     public func gogglesTransport() -> String? {
-        for line in adbDevices() where line.contains("product:e3t_zv902") {
-            if let range = line.range(of: "transport_id:") {
-                return String(line[range.upperBound...].prefix(while: { $0.isNumber }))
-            }
-        }
-        return nil
+        try? Goggles.g3.transport(in: adbDevices().joined(separator: "\n"))
     }
 
     /// True when the goggles are enumerated on USB at all (stock DUML mode or ADB mode).

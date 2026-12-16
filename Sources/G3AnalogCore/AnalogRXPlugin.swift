@@ -136,7 +136,7 @@ public extension AnalogInstaller {
         status.updatedAt = Date()
         status.usbPresent = gogglesUSBPresent()
         adb(["start-server"])
-        guard gogglesTransport() != nil || pluginHasADBDevice() else { return status }
+        guard pluginHasADBDevice() else { return status }
         status.adbPresent = true
         status.build = pluginShellTrim("getprop ro.build.version.incremental")
         status.root = adbShell("id").output.contains("uid=0")
@@ -563,14 +563,18 @@ public extension AnalogInstaller {
     @discardableResult
     public func pluginAcquireADB() -> Bool {
         adb(["start-server"])
-        if gogglesTransport() != nil || pluginHasADBDevice() {
+        if pluginHasADBDevice() {
             pluginGrantPersistentADB()
             return true
+        }
+        guard adbDevices().isEmpty else {
+            log("无法确认目标是唯一的 Goggles 3，请断开其他 ADB 设备。")
+            return false
         }
         if gogglesUSBPresent() {
             log("眼镜不在 ADB 模式，尝试通过 DUML 打开（一次性、可逆）…")
             _ = enableADB()
-            if gogglesTransport() != nil || pluginHasADBDevice() {
+            if pluginHasADBDevice() {
                 pluginGrantPersistentADB()
                 return true
             }
@@ -579,7 +583,7 @@ public extension AnalogInstaller {
         }
         for _ in 0..<20 {
             Thread.sleep(forTimeInterval: 2)
-            if gogglesTransport() != nil || pluginHasADBDevice() {
+            if pluginHasADBDevice() {
                 pluginGrantPersistentADB()
                 return true
             }
@@ -589,9 +593,18 @@ public extension AnalogInstaller {
         return false
     }
 
-    /// Any device in `adb devices` counts: the visor runtime rewrites the USB
-    /// descriptor, so the stock `product:e3t_zv902` string is not guaranteed.
-    private func pluginHasADBDevice() -> Bool { !adbDevices().isEmpty }
+    /// A runtime may change the USB product descriptor. In that case
+    /// require both the G3 product property and the supported build.
+    private func pluginHasADBDevice() -> Bool {
+        let devices = adbDevices()
+        guard devices.count == 1, let row = devices.first else { return false }
+        let fields = row.split(whereSeparator: \.isWhitespace)
+        guard fields.contains(where: { $0.hasPrefix("usb:") }) else { return false }
+        if fields.contains("product:e3t_zv902") { return true }
+        guard !fields.contains("product:e3t_zv300") else { return false }
+        return pluginShellTrim("getprop ro.product.name") == "e3t_zv902"
+            && pluginShellTrim("getprop ro.build.version.incremental") == AnalogRX.requiredBuild
+    }
 
     /// After the visor runtime takes over USB, its own helper can re-grant ADB.
     private func pluginGrantPersistentADB() {
@@ -603,7 +616,7 @@ public extension AnalogInstaller {
         let deadline = Date().addingTimeInterval(timeout)
         var lastEnable = Date.distantPast
         while Date() < deadline {
-            if gogglesTransport() != nil || pluginHasADBDevice() {
+            if pluginHasADBDevice() {
                 pluginGrantPersistentADB()
                 return true
             }

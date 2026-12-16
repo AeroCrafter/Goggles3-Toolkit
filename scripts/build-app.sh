@@ -14,6 +14,8 @@ app="$stage/Goggles3 Toolkit.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 install -m 755 "$bin/Goggles3Toolkit" "$app/Contents/MacOS/Goggles3Toolkit"
+install -m 755 "$bin/goggles-mirror" "$app/Contents/MacOS/goggles-mirror"
+install -m 644 Packaging/AnalogRX.icns "$app/Contents/Resources/AnalogRX.icns"
 install -m 755 "$bin/g3-usb-receiver" "$app/Contents/MacOS/g3-usb-receiver"
 bash scripts/build-decoder.sh "$app/Contents/MacOS/g3-video-decoder" "$app/Contents/Resources/FFmpeg"
 install -m 644 Packaging/Info.plist "$app/Contents/Info.plist"
@@ -37,16 +39,10 @@ mkdir -p "$plugin"
 rsync -a --delete ThirdParty/AnalogRX-Plugin/ "$plugin/"
 chmod 755 "$plugin/scripts/device_install.sh" "$plugin/payload/opkg"
 
-# --- Shramko Goggles Link (AGPL-3.0) reverse-cast pipeline (PC screen -> goggles) ---
-shramko="$app/Contents/Resources/shramko"
-mkdir -p "$shramko"
-rsync -a --delete --exclude .git --exclude .venv \
-    ThirdParty/shramko-goggles-link/ "$shramko/"
-# Ship the pyusb venv too: resolve .venv/bin/python symlinks with -L, otherwise
-# codesign rejects the app bundle ("invalid destination for symbolic link").
-if [ -d ThirdParty/shramko-goggles-link/.venv ]; then
-    rsync -aL --delete ThirdParty/shramko-goggles-link/.venv/ "$shramko/.venv/"
-fi
+# Retain the standalone CLI's optional Shramko resources. The new native
+# sender needs neither Python nor a copy of the developer's virtual environment.
+rsync -a --exclude .git --exclude .venv --exclude __pycache__ \
+    ThirdParty/shramko-goggles-link/ "$app/Contents/Resources/shramko/"
 install -m 644 ThirdParty/OpenDJI/prebuilt/mod_*.so "$analog/prebuilt/"
 install -m 755 Packaging/gps_keeper.sh "$analog/gps_keeper.sh"
 install -m 644 ThirdParty/OpenDJI/prebuilt/s2_ap_hook_g3.bin "$analog/prebuilt/"
@@ -77,6 +73,7 @@ else
 fi
 
 plutil -lint "$app/Contents/Info.plist"
+codesign --force --sign - "$app/Contents/MacOS/goggles-mirror"
 codesign --force --sign - "$app/Contents/MacOS/g3-usb-receiver"
 codesign --force --sign - "$app/Contents/MacOS/g3-video-decoder"
 codesign --force --sign - "$analog/g3-duml-adb"

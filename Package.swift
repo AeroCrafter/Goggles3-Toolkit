@@ -5,6 +5,7 @@ let package = Package(
     name: "Goggles3Toolkit",
     platforms: [.macOS(.v14)],
     products: [
+        .executable(name: "goggles-mirror", targets: ["MirrorReceiver"]),
         .executable(name: "Goggles3Toolkit", targets: ["Goggles3Toolkit"]),
         .executable(name: "g3-usb-receiver", targets: ["G3USBReceiver"]),
         .executable(name: "g3-usb-probe", targets: ["G3USBProbe"]),
@@ -15,11 +16,14 @@ let package = Package(
     ],
     targets: [
         .target(name: "GogglesVideo"),
+        .target(name: "GogglesLink", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "MirrorReceiver", dependencies: ["GogglesLink"]),
+        .testTarget(name: "GogglesLinkTests", dependencies: ["GogglesLink"]),
         .target(name: "AnalogVideo"),
-        .target(name: "G3AnalogCore", path: "Sources/G3AnalogCore",
+        .target(name: "G3AnalogCore", dependencies: ["GogglesLink"], path: "Sources/G3AnalogCore",
                 swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(name: "G3IQDecode", dependencies: ["AnalogVideo"]),
-        .executableTarget(name: "Goggles3Toolkit", dependencies: ["GogglesVideo", "G3AnalogCore"],
+        .executableTarget(name: "Goggles3Toolkit", dependencies: ["GogglesVideo", "G3AnalogCore", "GogglesLink"],
                           swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(
             name: "G3USBReceiver",

@@ -2,6 +2,7 @@ import CoreMedia
 import CoreGraphics
 import Foundation
 import GogglesVideo
+import GogglesLink
 import OSLog
 import Observation
 import QuartzCore
@@ -17,6 +18,13 @@ final class PreviewModel {
         case idle, recording, saving
     }
 
+    var goggles = Goggles.g3
+    var mirror = false
+    var receiving = true
+    var onIdle: (() -> Void)?
+    private(set) var fps = 0
+    private var count = 0
+    private var sampleDate = ContinuousClock.now
     private(set) var devices: [USBGoggles] = []
     private(set) var phase = Phase.idle
     private(set) var message: String?
@@ -34,7 +42,6 @@ final class PreviewModel {
     }
     private static let autoStartKey = "g3.preview.autoStartOnLaunch"
     @ObservationIgnored private var autoStartAttempted = false
-    @ObservationIgnored private var lastDeviceCount = 0
     let videoLayer = CALayer()
 
     @ObservationIgnored private var receiver: Process?
@@ -50,17 +57,15 @@ final class PreviewModel {
     let resolution = "\(PreviewModel.width) × \(PreviewModel.height)"
 
     var canStart: Bool {
-        phase == .idle && devices.count == 1 && devices.first?.inUseByAssistant == false
+        receiving && phase == .idle && recordingPhase == .idle && devices.count == 1 && devices.first?.inUseByAssistant == false
     }
 
     init() {
         videoLayer.contentsGravity = .resizeAspect
-        if UserDefaults.standard.object(forKey: Self.autoStartKey) == nil {
-            autoStartOnLaunch = true
-        } else {
-            autoStartOnLaunch = UserDefaults.standard.bool(forKey: Self.autoStartKey)
-        }
+        autoStartOnLaunch = UserDefaults.standard.bool(forKey: Self.autoStartKey)
     }
+
+    func clearNotice() { message = nil }
 
     /// Called from the main view's refresh loop; starts casting once after launch
     /// as soon as exactly one usable goggles device shows up.
@@ -68,27 +73,25 @@ final class PreviewModel {
         if devices.isEmpty {
             // Allow a later replug to auto-start again.
             autoStartAttempted = false
-            lastDeviceCount = 0
             return
         }
-        lastDeviceCount = devices.count
-        guard autoStartOnLaunch, !autoStartAttempted, phase == .idle else { return }
+        guard canStart, !mirror, autoStartOnLaunch, !autoStartAttempted else { return }
         guard devices.count == 1, devices.first?.inUseByAssistant == false else { return }
         autoStartAttempted = true
         logger.debug("auto-start: goggles present, starting LiveView cast")
         start()
     }
 
-    func refresh() {
+    func refresh(allowAutoStart: Bool = true) {
         if recordingPhase == .recording && recorder.hasFailed { stopRecording() }
         let connected = USBGoggles.connected()
         if connected != devices {
             devices = connected
             if phase == .idle { message = nil }
         }
-        maybeAutoStartOnLaunch()
+        if allowAutoStart { maybeAutoStartOnLaunch() }
         guard phase == .connecting || phase == .playing, let activeDevice else { return }
-        guard devices.contains(where: { $0.registryID == activeDevice.registryID }) else {
+        guard devices.count == 1, devices.first?.registryID == activeDevice.registryID else {
             stop(message: "USB 已断开。重新插入数据线后，可以再次开始投屏。")
             return
         }
@@ -102,10 +105,11 @@ final class PreviewModel {
     }
 
     func start() {
-        refresh()
+        refresh(allowAutoStart: false)
+        autoStartAttempted = true
         guard canStart, let device = devices.first else { return }
 
-        guard let usbHelper = executable("g3-usb-receiver"),
+        guard let usbHelper = executable(mirror ? "goggles-mirror" : "g3-usb-receiver"),
               let videoHelper = executable("g3-video-decoder") else {
             message = "USB 接收或解码组件缺失。请打开完整的 Goggles3 Toolkit.app。"
             return
@@ -116,14 +120,16 @@ final class PreviewModel {
         let compressed = Pipe()
         let videoPipe = Pipe()
         process.executableURL = usbHelper
-        process.arguments = ["--stream"]
+        process.arguments = mirror ? [goggles.rawValue] : ["--stream"]
+        let errors = mirror ? Pipe() : nil
+        if let errors { process.standardError = errors }
         process.standardOutput = compressed
         decodeProcess.executableURL = videoHelper
         // G3 LiveView uses gradual refresh and can begin without an IDR frame.
         decodeProcess.arguments = [
             "-hide_banner", "-loglevel", "error", "-nostdin",
             "-flags2", "+showall", "-threads", "2", "-probesize", "65536",
-            "-analyzeduration", "0", "-f", "h264", "-i", "pipe:0", "-an",
+            "-analyzeduration", "0", "-f", mirror ? "mjpeg" : "h264", "-i", "pipe:0", "-an",
             "-vf", "scale=\(Self.width):\(Self.height)", "-pix_fmt", "bgra",
             "-fps_mode", "passthrough", "-f", "rawvideo", "pipe:1",
         ]
@@ -144,6 +150,9 @@ final class PreviewModel {
         decoder = decodeProcess
         activeDevice = device
         lastVideoTime = .now
+        fps = 0
+        count = 0
+        sampleDate = .now
         message = nil
         phase = .connecting
         logger.notice("Started the USB video receiver.")
@@ -185,8 +194,9 @@ final class PreviewModel {
             let usbStatus = process.terminationStatus
             let decoderStatus = decodeProcess.terminationStatus
             let pipeFailed = readFailed
+            let detail = errors.map { String(decoding: $0.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }
             DispatchQueue.main.async { [weak self] in
-                self?.finished(process, usbStatus: usbStatus, decoderStatus: decoderStatus, readFailed: pipeFailed)
+                self?.finished(process, usbStatus: usbStatus, decoderStatus: decoderStatus, readFailed: pipeFailed, detail: detail)
             }
         }
     }
@@ -263,18 +273,29 @@ final class PreviewModel {
         videoLayer.contents = frame
         CATransaction.commit()
         lastVideoTime = .now
+        count += 1
+        let elapsed = sampleDate.duration(to: .now)
+        if elapsed >= .seconds(1) {
+            fps = Int((Double(count) / (Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18)).rounded())
+            count = 0
+            sampleDate = .now
+        }
         if phase == .connecting {
             phase = .playing
             logger.notice("Displaying the first USB frame (\(self.resolution, privacy: .public)).")
         }
     }
 
-    private func finished(_ process: Process, usbStatus: Int32, decoderStatus: Int32, readFailed: Bool) {
+    private func finished(_ process: Process, usbStatus: Int32, decoderStatus: Int32, readFailed: Bool, detail: String?) {
         guard receiver === process else { return }
         stopRecording()
         if phase != .stopping {
             videoLayer.contents = nil
-            if readFailed {
+            if let detail, !detail.isEmpty {
+                message = detail
+            } else if mirror {
+                message = "屏幕镜像已中断，请确认眼镜端的 AG3N 服务仍在运行。"
+            } else if readFailed {
                 message = "视频数据中断。请重新连接眼镜后重试。"
             } else {
                 switch usbStatus {
@@ -293,5 +314,6 @@ final class PreviewModel {
         decoder = nil
         activeDevice = nil
         phase = .idle
+        onIdle?()
     }
 }

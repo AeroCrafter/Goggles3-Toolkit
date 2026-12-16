@@ -1,21 +1,58 @@
-# Goggles3 Toolkit
+# Goggles Toolkit
 
-Watch, full-screen and record DJI Goggles 3 video on a Mac over USB. The app finds the goggles, decodes video locally, and releases the USB device when sharing stops or the cable is pulled. One pair of goggles at a time; macOS 14 or newer.
+Watch a DJI Goggles 3 feed on a Mac, save a local MP4, or send a Mac display back to the goggles. The SwiftUI app keeps viewing, sharing and Analog RX installation separate. Choose one direction at a time.
+
+[Analog RX downloads](https://aerocrafter.me/projects/analogrx) · [Build the full Mac app](#build-the-toolkit) · [Compatibility](#compatibility) · [Report a problem](https://github.com/AeroCrafter/Goggles3-Toolkit/issues/new)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/share-dark.png">
+  <img src="docs/screenshots/share-light.png" alt="Goggles Toolkit showing the Mac to Goggles 3 wireless sharing controls" width="760">
+</picture>
+
+## Compatibility
+
+| Direction | Goggles 3 | Goggles N3 |
+| --- | --- | --- |
+| Goggles → Mac | USB LiveView, full screen and MP4 recording. For the display including menus, choose AG3N with a compatible service running. | Experimental AG3N client. Requires a compatible service on the goggles. Stock USB LiveView is unverified. |
+| Mac → goggles | Wi-Fi DLNA with Wireless Streaming, or USB to a running Eyepiece receiver | Experimental USB sender for a running OpenN3Display receiver |
+| Analog RX | Persistent plugin for firmware 01.00.1600, build 38460 | The G3 installer is disabled. See [OpenN3Display](https://github.com/nitinbngowda/OpenN3Display) for N3. |
+
+The new sender and AG3N client have been tested with synthetic video and local protocol tests. End-to-end tests with physical goggles are still needed. The app reports frames sent by the Mac. The goggles may buffer or drop them. Streaming is video only.
+
+## Build the toolkit
+
+On an Apple Silicon Mac with macOS 14+, Xcode with the macOS 26 SDK or newer, and Android platform tools for USB bridge features:
+
+```sh
+swift test
+bash scripts/build-app.sh
+open "dist/Goggles3 Toolkit.app"
+```
+
+Select the model at the top left. Open **接收画面** to view, **共享屏幕** to share, or **模拟图传** for Analog RX. The **?** button shows the connection steps for the current mode. Stop the session before changing direction or model. Merely opening a video page will not install anything.
+
+## Share a Mac display
+
+- **Wi-Fi on G3** — Put the goggles and Mac on the same trusted network. On the goggles, open **More → Wireless Streaming**. On the Mac, select **共享屏幕 → Wi-Fi → 搜索设备**. Check the renderer name and IP, choose a display, then press **开始共享**. Allow local network access and screen recording if prompted. DLNA uses unencrypted local HTTP and adds latency. Use this for viewing, never as a flight control feed.
+- **USB** — Start a compatible receiver on the goggles first. Connect exactly one authorized USB device, choose **USB**, check the selected display and press **开始共享**. The app uses a temporary ADB forward to the identified USB transport. It does not deploy the receiver. G3 uses [Eyepiece](https://github.com/AndriiShramko/shramko-goggles-link) and N3 uses the [OpenN3Display](https://github.com/nitinbngowda/OpenN3Display) length-prefixed H.264 stream.
+- Sharing includes the entire selected display and notifications. Press **停止共享** before opening anything private. The app uses ScreenCaptureKit and VideoToolbox, targeting 1080p30 over Wi-Fi and 1080p60 over USB.
+
+The [GoggleCast compatibility notes](https://github.com/beaver-fpv/GoggleCast/blob/main/README.en.md) document G3 wireless playback. [djAI](https://github.com/SkinyShark/djAI/blob/main/tools/g3_mirror.py) documents the AG3N mirror used by the optional display client.
 
 ## Downloads
 
 - Download page: <https://aerocrafter.me/projects/analogrx>
   - macOS: `AnalogRX-macOS.dmg` (15.1 MB, macOS 14+ / Apple Silicon; ad-hoc signed, so right-click → Open the first time, or `xattr -dr com.apple.quarantine "/Applications/Analog RX Installer.app"`).
-  - Windows: `AnalogRX-Windows.exe` (45.4 MB, the store helper renamed; Windows 10/11, needs a free store account).
-  - Both files live in [GitHub Releases](https://github.com/AeroCrafter/analog-rx/releases/latest), so the buttons download directly instead of going through a store page.
+  - Windows: `AnalogRX-Windows.exe` (45.4 MB, Analog RX for Windows 10/11, requires a free store account).
+  - The stable Analog RX downloads live in [GitHub Releases](https://github.com/AeroCrafter/analog-rx/releases/latest), so the buttons download directly instead of going through a store page.
 - Full toolkit (macOS): `bash scripts/build-app.sh` → `dist/Goggles3 Toolkit.app` — live view, recording, FCC, the internal SDR experiment, and the Analog RX plugin installer.
 
-The macOS download is a trimmed build of the toolkit (plugin install/control/restore only, about 15 MB):
+The stable Analog RX macOS download is a trimmed build of the toolkit (plugin install/control/restore only, about 15 MB):
 
 ```sh
 bash scripts/build-installer-app.sh          # → dist/Analog RX Installer.app
 bash scripts/package-dmg.sh                  # → dist/AnalogRX-macOS.dmg
-bash scripts/prepare-downloads.sh            # → dist/downloads/{AnalogRX-macOS.dmg,AnalogRX-Windows.exe,SHA256SUMS}
+bash scripts/prepare-downloads.sh dist/preview/AnalogRX-Windows.exe  # → dist/downloads/{AnalogRX-macOS.dmg,AnalogRX-Windows.exe,SHA256SUMS}
 ```
 
 Release steps (bump version, rebuild, upload, check the online hash) are in [docs/RELEASE.md](docs/RELEASE.md).
@@ -26,7 +63,7 @@ Release steps (bump version, rebuild, upload, check the online hash) are in [doc
 2. Push the 5D button backwards for the quick menu (not Settings), choose **Share Liveview to Mobile Device via Wi-Fi**, and enable or join it. That switch is what the app uses.
 3. With no aircraft connected, go to **Settings → Camera → Advanced camera settings** and turn on **Camera View Recording** so the goggles' own picture is shared.
 4. Let the Mac see the goggles: **Settings → About → OTG Wired Connection** (some firmware labels this USB mode selection).
-5. Press **Start live view**.
+5. Select **接收画面 → USB 图传** and press **开始接收**.
 
 The channel menu isn't under Settings: main menu → **Transmission** → **Pilot** → Channel Mode → Manual. On FCC, 40/60 MHz should show three channels. Reference: [Goggles 3 user manual](https://dl.djicdn.com/downloads/DJI_Goggles_3/DJI_Goggles_3_User_Manual_EN.pdf).
 
@@ -34,11 +71,11 @@ The channel menu isn't under Settings: main menu → **Transmission** → **Pilo
 
 ## Recording
 
-Pick a save folder once; the app remembers it. **Start recording** during live view, **stop** to write a silent H.264 MP4. Pulling the cable or stopping live view also ends the recording and keeps what arrived. **Show last recording in Finder** opens it.
+Choose a save folder in the top-right settings popover or on the first recording. The app remembers it. **Start recording** during live view, **stop** to write a silent H.264 MP4. Pulling the cable or stopping live view also ends the recording and keeps what arrived. **Show last recording in Finder** opens it.
 
 ## Playback and firmware on the goggles
 
-This app receives over USB. DJI's own wireless sharing sends the goggles' picture to DJI Fly on a phone. DJI's public interfaces don't offer pushing a Mac desktop into the G3, controlling the Mac from the goggles, or video over Bluetooth. The goggles play H.264 or H.265 MP4 and MOV from microSD. [Goggles 3 FAQ](https://www.dji.com/goggles-3/faq)
+The G3 Wi-Fi sharing switch for LiveView and the Wireless Streaming receiver for Mac screen sharing are different settings. The goggles play H.264 or H.265 MP4 and MOV from microSD. [Goggles 3 FAQ](https://www.dji.com/goggles-3/faq)
 
 Stock firmware has no analog receiver. The app links to DJI Assistant 2 for official firmware management. [Downloads](https://www.dji.com/goggles-3/downloads)
 
@@ -54,7 +91,7 @@ Every change is **volatile** (AP ITCM/SHARERAM, no partition writes). Power-cycl
 
 ### Firmware coverage and safety check
 
-- Verified: G3 / `e3t_zv902` / fw 01.00.1400 and 01.00.1600, plus N3 / `e3t_zv300` / fw 01.00.0900.
+- Verified: G3 / `e3t_zv902` / fw 01.00.1400 and 01.00.1600. The bundled SDR sources contain an N3 profile for 01.00.0900, but this app does not install the G3 package on N3.
 - Before writing the hook, bringup reads the Sparrow2 AP `do_system_init[omc_init]` slot and compares it with the profile: G3 expects `0000a625` at `0x894`, N3 expects `00028781` at `0x88C`. A mismatch stops immediately — no flash write, no partition change, and a power cycle restores everything. An unknown G3 firmware is refused, not bricked.
 - A new firmware needs its own AP layout profile; the free ITCM hook address `0x51000` is shared, only the `do_system_init` table slot moves. The status line shows both the Android build (e.g. 38460) and the SDR module version (`ro.dji.build.version`, e.g. 10.00.67.17).
 
@@ -75,11 +112,11 @@ The device payload is vendored MIT code ([LAP87/OpenDJI](https://github.com/LAP8
 
 ## Analog RX plugin (persistent install)
 
-The other route. The sidebar's plugin panel installs the Analog RX plugin published in the store (`https://fivasystem.top/`) straight into the goggles: the payload is extracted from the official Windows installer `FIVAHelper.exe` and shipped in the app (`ThirdParty/AnalogRX-Plugin`, about 10 MB), so no Windows helper is needed.
+Open **模拟图传** to install the persistent Analog RX plugin. The Mac app bundles the same payload as Analog RX for Windows (`ThirdParty/AnalogRX-Plugin`, about 10 MB).
 
 - **Two different approaches.** The self-built injection above is volatile and depends on process state. This plugin is **persistent**: opkg installs the `pluginloader` runtime into `/blackbox/system/visor` and writes five boot hooks into `/vendor`, so the goggles boot into the visor GUI with the Analog RX menu (frequency and channel, one-button search, DVR). They're mutually exclusive — installing the plugin stops the SDR daemon first.
 - **Requirements**: G3 / `e3t_zv902` / **fw 01.00.1600** (`ro.build.version.incremental=38460`), root ADB (the app enables it over DUML), battery above 20%. The install reboots the goggles once at the end.
-- **Flash on plug-in**: both the standalone installer and the toolkit default to it — when a supported, not-yet-modded pair is connected, they run DUML ADB → permissive → push → install → reboot → verify → switch to analog. At most two attempts per connection, and nothing repeats once installed. Turn the switch off to use the manual button.
+- **Flash on plug-in**: the standalone installer defaults to on. The full toolkit defaults to off. If enabled, it checks for installation only in the G3 analog tab. At most two attempts per connection, and nothing repeats once installed. Turn the switch off to use the manual button.
 - **Buttons**: install (verify bundled payload → permissive → push → device `device_install.sh` → reboot → check `pluginloaderctl` → switch to analog); switch analog/stock; set frequency (5470–5945 MHz, the range the device schema accepts); restore stock (remove hooks); full restore (delete the visor runtime and disable ADB).
 - **Restore**: removing hooks restores the stock `/vendor/default.prop` (sha `4f9f2793…`) and moves the four `libvisor-*` hooks to `/data/local/tmp/g3reset/removed-<time>/`; the goggles come back to the stock UI after a reboot. Full restore also deletes `/blackbox/system/visor`, its traces, and sets `adb_enabled=0`.
 - **Packaging**: `bash scripts/build-app.sh` copies `ThirdParty/AnalogRX-Plugin/` into `Goggles3 Toolkit.app/Contents/Resources/analog/plugin/`. The standalone download uses `build-installer-app.sh` and `package-dmg.sh`. The app checks every file against `manifest.sha256` and refuses to install a modified payload.
@@ -165,21 +202,16 @@ G3 certification lists a 5.8 GHz SDR at 20 MHz bandwidth. What still needs verif
 
 More on the USB interface and private bulk channel (enumeration, spontaneous packets, where it blocks): [docs/RECON-USB.md](docs/RECON-USB.md). Visor Companion installer analysis (DUSS primitives, device shell paths, plugin bundle boundaries): [docs/RECON-COMPANION.md](docs/RECON-COMPANION.md). Assistant 2 firmware modules, IM*H v2 containers and the encryption blocker: [docs/RECON-FIRMWARE.md](docs/RECON-FIRMWARE.md). Feasibility of picking analog and searching channels on the goggles themselves: [docs/FEASIBILITY-ANALOG-GOAL.md](docs/FEASIBILITY-ANALOG-GOAL.md).
 
-## Build
+## Build details and attribution
 
-Needs Xcode command line tools with Swift 6.
-
-```sh
-swift test
-bash scripts/build-app.sh
-```
-
-The app is built for the current Mac's architecture and signed locally. The build downloads and verifies FFmpeg sources, compiles the H.264 decoder, and bundles the sources and licences with the app, so the app uses its own decoder at runtime.
+The app is built for the current Mac's architecture and signed locally. The build downloads and verifies FFmpeg sources, compiles the H.264 and MJPEG decoders, and bundles the sources and licences with the app, so the app uses its own decoder at runtime.
 
 USB video transport is adapted from MIT-licensed Goggle 3 LiveView, with its [licence](ThirdParty/Goggle3LiveView.LICENSE) kept. [Upstream](https://github.com/knpuma/goggle-3-liveview/tree/3edac3b5a3c1099a8cbe2e0dea180dcac33381a8)
 
 Video decoding runs in a separate FFmpeg process, built and distributed under LGPL 2.1 or later. [FFmpeg sources](https://ffmpeg.org/download.html)
 
+The optional command-line Shramko integration retains its [AGPL terms](ThirdParty/shramko-goggles-link/LICENSE) and [notices](ThirdParty/shramko-goggles-link/NOTICE). The Mac sharing UI uses native Swift code.
+
 ## License
 
-MIT
+Original toolkit code is covered by the [MIT license](LICENSE). Bundled components retain their own licenses.

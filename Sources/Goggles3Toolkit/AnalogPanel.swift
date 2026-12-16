@@ -4,7 +4,7 @@ import Foundation
 import G3AnalogCore
 import SwiftUI
 
-/// Sidebar model for the internal-SDR install/restore/status panel.
+/// Installation and diagnostics are active only on the Goggles 3 analog tab.
 @MainActor
 final class AnalogPanelModel: ObservableObject {
     @Published var phase: AnalogInstaller.Step = .idle
@@ -20,9 +20,10 @@ final class AnalogPanelModel: ObservableObject {
     @Published var fccVolumeMessage: String?
     @Published var showFCCWizard = false
     @Published var fccArmedLocal = UserDefaults.standard.bool(forKey: "g3.fcc.armed")
-    @Published var reverseActive = false
-    @Published var reverseFrames = 0
-    @Published var reverseMessage: String?
+    @Published var active = false {
+        didSet { if active { refreshStatus() } }
+    }
+    var working: Bool { busy || deviceToolsBusy || pluginBusy }
     // Analog RX store plugin (bundled payload, see AnalogRXPlugin.swift)
     @Published var pluginStatus = AnalogRXStatus()
     @Published var pluginAvailable = false
@@ -55,8 +56,8 @@ final class AnalogPanelModel: ObservableObject {
         didSet { UserDefaults.standard.set(autoInstall, forKey: Self.autoKey) }
     }
 
-    private static let autoKey = "g3.analog.autoInstall"
-    private static let autoPluginKey = "g3.plugin.autoInstall"
+    private static let autoKey = "g3.tools.autoSDR"
+    private static let autoPluginKey = "g3.tools.autoPlugin"
     private var lastPluginAutoAttempt = Date.distantPast
     private var pluginAutoAttempts = 0
     private var lastAutoAttempt = Date.distantPast
@@ -69,7 +70,7 @@ final class AnalogPanelModel: ObservableObject {
 
     init() {
         autoInstall = UserDefaults.standard.bool(forKey: Self.autoKey)
-        autoPluginInstall = (UserDefaults.standard.object(forKey: Self.autoPluginKey) as? Bool) ?? true
+        autoPluginInstall = UserDefaults.standard.bool(forKey: Self.autoPluginKey)
         let url = Self.locateResources()
         resources = url
         resourcesMissing = (url == nil)
@@ -135,7 +136,7 @@ final class AnalogPanelModel: ObservableObject {
     }
 
     private func runDeviceTool(_ label: String, _ action: @escaping (AnalogInstaller) -> Bool) {
-        guard !deviceToolsBusy, let installer else { return }
+        guard active, !working, let installer else { return }
         deviceToolsBusy = true
         append("== \(label) ==")
         Task.detached(priority: .userInitiated) {
@@ -143,7 +144,7 @@ final class AnalogPanelModel: ObservableObject {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.deviceToolsBusy = false
-                self.append(ok ? "\(label)：完成" : "\(label)：未完成，请看上方日志")
+                self.append(ok ? "\(label)：完成" : "\(label)：未完成，请看安装日志")
                 self.refreshStatus()
             }
         }
@@ -181,7 +182,7 @@ final class AnalogPanelModel: ObservableObject {
     func openFCCWizard() { showFCCWizard = true }
 
     func setAnalogSwitch(_ on: Bool) {
-        guard let installer else { return }
+        guard installer != nil else { return }
         deviceStatus.analogSwitch = on
         runDeviceTool(on ? "启用原厂列表 ANALOG 行" : "关闭原厂列表 ANALOG 行") {
             $0.setAnalogSwitch(on)
@@ -244,7 +245,7 @@ final class AnalogPanelModel: ObservableObject {
     }
 
     func install() {
-        guard !busy, let installer else { return }
+        guard active, !working, let installer else { return }
         busy = true
         phase = .enablingADB
         logLines.removeAll()
@@ -267,7 +268,7 @@ final class AnalogPanelModel: ObservableObject {
     /// The install can switch USB from mass-storage/RNDIS to ADB, which is why
     /// the card is handled first.
     func oneClickAll() {
-        guard !busy, let installer else { return }
+        guard active, !working, let installer else { return }
         busy = true
         phase = .enablingADB
         logLines.removeAll()
@@ -286,7 +287,7 @@ final class AnalogPanelModel: ObservableObject {
             let _ = installer.gpsOff()
             let installOK = installer.install()
             let toolsOK = installOK ? installer.fccAndGPSOff() : false
-            await MainActor.run { [weak self] in
+            await MainActor.run { [weak self, sdOK] in
                 guard let self else { return }
                 self.phase = installOK ? .done : .failed
                 self.autoCooldown = installOK ? 150 : 600
@@ -302,7 +303,7 @@ final class AnalogPanelModel: ObservableObject {
     }
 
     func restore() {
-        guard !busy, let installer else { return }
+        guard active, !working, let installer else { return }
         autoInstall = false
         busy = true
         phase = .restoring
@@ -337,7 +338,7 @@ final class AnalogPanelModel: ObservableObject {
     }
 
     private func runAnalogRX(_ label: String, _ action: @escaping (AnalogInstaller) -> Bool) {
-        guard !pluginBusy, let installer else { return }
+        guard active, !working, let installer else { return }
         pluginBusy = true
         append("== \(label) ==")
         Task.detached(priority: .userInitiated) {
@@ -345,14 +346,14 @@ final class AnalogPanelModel: ObservableObject {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.pluginBusy = false
-                self.pluginMessage = ok ? "\(label)：完成" : "\(label)：未完成，请看上方日志"
+                self.pluginMessage = ok ? "\(label)：完成" : "\(label)：未完成，请看安装日志"
                 self.refreshStatus()
             }
         }
     }
 
     func pluginInstall() {
-        guard !busy, !pluginBusy, let installer else { return }
+        guard active, !working, let installer else { return }
         autoInstall = false
         busy = true
         pluginBusy = true
@@ -372,14 +373,14 @@ final class AnalogPanelModel: ObservableObject {
                 self.busy = false
                 self.pluginStepLabel = ""
                 self.pluginMessage = ok ? "Analog RX 插件安装完成，已尝试切到模拟输入。"
-                                      : "Analog RX 插件安装未完成，见上方日志。"
+                                      : "Analog RX 插件安装未完成，见安装日志。"
                 self.refreshStatus()
             }
         }
     }
 
     func pluginRestore(full: Bool) {
-        guard !busy, !pluginBusy, let installer else { return }
+        guard active, !working, let installer else { return }
         autoInstall = false
         busy = true
         pluginBusy = true
@@ -396,7 +397,7 @@ final class AnalogPanelModel: ObservableObject {
                 self.pluginBusy = false
                 self.busy = false
                 self.pluginStepLabel = ""
-                self.pluginMessage = ok ? "原厂恢复完成。" : "原厂恢复未完成，见上方日志。"
+                self.pluginMessage = ok ? "原厂恢复完成。" : "原厂恢复未完成，见安装日志。"
                 self.refreshStatus()
             }
         }
@@ -409,53 +410,8 @@ final class AnalogPanelModel: ObservableObject {
         runAnalogRX("设置插件频点 \(frequency) MHz") { $0.pluginSetFrequency(frequency) }
     }
 
-    // MARK: - Reverse cast (Mac screen -> goggles over USB)
-
-    func toggleReverseCast() {
-        reverseActive ? stopReverseCast() : startReverseCast()
-    }
-
-    private func startReverseCast() {
-        guard let installer else { return }
-        guard status.adbPresent else {
-            reverseMessage = "需要先开启 ADB。反向投屏使用 Shramko Goggles Link 管线（permissive + USB H.264）。"
-            return
-        }
-        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-            reverseMessage = "请在 系统设置 → 隐私与安全性 → 屏幕录制 中允许 Goggles3 Toolkit，然后重试。"
-            return
-        }
-        reverseMessage = nil
-        reverseActive = true
-        reverseFrames = 0
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let err = installer.startShramkoReverseCast(source: "desktop")
-            await MainActor.run {
-                guard let self else { return }
-                if let err {
-                    self.reverseMessage = err
-                    self.reverseActive = false
-                } else {
-                    self.reverseMessage = "Shramko 管线已启动（~100 fps / 1080p）。停止时会恢复原厂 UI。"
-                }
-            }
-        }
-    }
-
-    private func stopReverseCast() {
-        reverseActive = false
-        guard let installer else { return }
-        Task.detached(priority: .userInitiated) {
-            installer.stopShramkoReverseCast()
-            await MainActor.run { [weak self] in
-                self?.reverseMessage = "反向投屏已停止，眼镜恢复原厂 UI。"
-                self?.reverseFrames = 0
-            }
-        }
-    }
-
     func refreshStatus() {
-        guard !busy, !pluginBusy, !pollInFlight, let installer else { return }
+        guard active, !working, !pollInFlight, let installer else { return }
         pollInFlight = true
         let wantsAnalogRX = pluginAvailable
         Task.detached(priority: .utility) {
@@ -468,8 +424,9 @@ final class AnalogPanelModel: ObservableObject {
                 self.deviceStatus = tools
                 if wantsAnalogRX { self.pluginStatus = plugin }
                 self.pollInFlight = false
-                self.maybeAutoInstall()
-                self.maybeAutoPluginInstall()
+                guard self.active, USBGoggles.connected().count == 1 else { return }
+                if self.autoPluginInstall { self.maybeAutoPluginInstall() }
+                else { self.maybeAutoInstall() }
             }
         }
     }
@@ -477,334 +434,385 @@ final class AnalogPanelModel: ObservableObject {
 
 struct AnalogPanel: View {
     @ObservedObject var model: AnalogPanelModel
-    private let accent = Color(red: 0.34, green: 0.83, blue: 0.73)
+    let singleDevice: Bool
+    @State private var action: Action?
+    private let accent = Color.accentColor
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("模拟接收（内部 SDR）", systemImage: "waveform.path.ecg")
-                .font(.headline)
-            if model.resourcesMissing {
-                Text("安装资源未打包：请用 scripts/build-app.sh 构建 App。")
-                    .font(.callout).foregroundStyle(.orange)
-            } else {
-                statusRows
-                Text("一键安装会先用 SELinux permissive + LD_PRELOAD 注入原厂 UI（临时内核状态，断电恢复）；SDR 载荷本身仍是易失的。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(AnalogInstaller.firmwareCoverage)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Button {
-                        model.install()
-                    } label: {
-                        if model.busy && (model.phase == .enablingADB || model.phase == .bringup
-                                          || model.phase == .deploying || model.phase == .injectingUI) {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Text("一键安装模拟接收")
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.busy || model.pluginStatus.hooksInstalled)
-                    Button("恢复原厂") { model.restore() }
-                        .disabled(model.busy || !model.status.adbPresent || model.pluginStatus.hooksInstalled)
-                }
-                .controlSize(.large)
-                Button {
-                    model.oneClickAll()
-                } label: {
-                    Label("一键：模拟接收 + FCC + 关 GPS", systemImage: "sparkles")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(model.busy || model.pluginStatus.hooksInstalled
-                          || (!model.status.adbPresent && !model.status.usbPresent))
-                Text("顺序：写 SD 的 ham_cfg_support/清 CE → 安装模拟接收 → FCC 标记/国家码 US + 关 GPS。没有 ADB 时安装会先尝试 DUML 开启。FCC 需断电重启验证。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if model.pluginStatus.hooksInstalled {
-                    Text("已检测到Analog RX 插件（/vendor 钩子）：上面的自研易失注入已停用，避免两套 UI 互相踩。要回到自研路线，先在下面对Analog RX 插件点「恢复原厂」。")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Toggle("连接眼镜后自动安装", isOn: $model.autoInstall)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(.callout)
-                Toggle(isOn: Binding(
-                    get: { model.deviceStatus.analogSwitch },
-                    set: { model.setAnalogSwitch($0) }
-                )) {
-                    Text("原厂列表 ANALOG 行（状态 → 切换 → 选择机型）")
-                        .font(.callout)
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .disabled(model.deviceToolsBusy || !model.status.adbPresent)
-                Text("加载 mod_analog_switch：追加 ANALOG 行，选中写 source analog，选回机型写 source digital。需要注入到显示正常的 UI 进程才会显示。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Divider()
-                Label("Analog RX 插件（Derek）", systemImage: "shippingbox")
-                    .font(.headline)
-                if model.pluginAvailable {
-                    Text(model.pluginStatus.stateSummary)
-                        .font(.callout)
-                        .foregroundStyle(model.pluginStatus.installed ? Color.primary : Color.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if model.pluginStatus.adbPresent {
-                        Text(model.pluginDetailLine)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    Toggle("插上 USB 后自动刷写插件", isOn: $model.autoPluginInstall)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                    if model.pluginBusy, model.pluginStepTotal > 0 {
-                        ProgressView(value: Double(model.pluginStepIndex),
-                                     total: Double(max(model.pluginStepTotal, 1)))
-                        Text("步骤 \(model.pluginStepIndex)/\(model.pluginStepTotal) · \(model.pluginStepLabel)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 8) {
-                        Button {
-                            model.pluginInstall()
-                        } label: {
-                            if model.pluginBusy {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Text(model.pluginStatus.installed ? "重装 Analog RX 插件" : "安装 Analog RX 插件")
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(model.busy)
-                        Button("恢复原厂（卸钩子）") { model.pluginRestore(full: false) }
-                            .disabled(model.busy || !model.pluginStatus.adbPresent)
-                    }
-                    .controlSize(.large)
-                    if model.pluginStatus.installed {
-                        HStack(spacing: 8) {
-                            Button("切到模拟") { model.pluginSelect() }
-                                .buttonStyle(.borderedProminent)
-                            Button("切回原生") { model.pluginDeselect() }
-                        }
-                        .controlSize(.small)
-                        .disabled(model.busy || !model.pluginStatus.adbPresent)
-                        HStack(spacing: 6) {
-                            TextField("MHz", value: $model.pluginFrequency, format: .number)
-                                .frame(width: 62)
-                            Button("设置频点") { model.pluginApplyFrequency() }
-                        }
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.small)
-                        .disabled(model.busy || !model.pluginStatus.adbPresent)
-                    }
-                    Button(role: .destructive) {
-                        model.pluginRestore(full: true)
-                    } label: {
-                        Text("彻底恢复原厂（删 visor 运行时 + 关 ADB）")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(model.busy || !model.pluginStatus.adbPresent)
-                    if let message = model.pluginMessage {
-                        Text(message).font(.caption).foregroundStyle(.orange)
-                    }
-                    Text("Analog RX 插件是持久安装：写 /blackbox/system/visor 运行时和 /vendor 的 5 个开机钩子，只支持 fw 01.00.1600（build 38460）。安装会重启眼镜，并与上面的自研易失注入互斥（安装前会先停掉 SDR 守护进程）。「恢复原厂（卸钩子）」恢复 /vendor/default.prop 并移走钩子；「彻底恢复」还会删运行时并把 ADB 关闭。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("App 未打包Analog RX 插件载荷（ThirdParty/AnalogRX-Plugin）；用 scripts/build-app.sh 重新构建后可用。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                Divider()
-                Label("FCC / HAM（microSD）", systemImage: "sdcard")
-                    .font(.headline)
-                Button("FCC 写入向导（SD 卡插 Mac / USB 存储模式）") { model.openFCCWizard() }
-                    .buttonStyle(.borderedProminent)
-                Text("向导会一步步提示：断电取卡 → 插 Mac → 写 0 字节 ham_cfg_support → 推出 → 插回眼镜开机。如果眼镜已经通过 USB 导出存储（Mac 上出现可移动卷），向导里直接选该卷即可，不用拔卡。固件会在开机时尝试读取；社区反馈部分 v01.00.1000 之后的固件可能忽略该文件，写入后请实测。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if model.status.adbPresent {
-                    Text("提示：ADB 模式下 OTG 数字投屏不可用；给眼镜断电重启即可恢复原厂状态（SDR 也会复位）。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Divider()
-                Label("模拟模式（Mac 控制）", systemImage: "slider.horizontal.3")
-                    .font(.headline)
-                if model.status.adbPresent {
-                    HStack(spacing: 8) {
-                        Button("切换到模拟") { model.setAnalog(true) }
-                            .buttonStyle(.borderedProminent)
-                        Button("切回数字") { model.setAnalog(false) }
-                    }
-                    .controlSize(.small)
-                    .disabled(model.deviceToolsBusy)
-                    HStack(spacing: 8) {
-                        Button("显示 ODJI 菜单") { model.showAnalogOverlay(true) }
-                        Button("隐藏") { model.showAnalogOverlay(false) }
-                    }
-                    .controlSize(.small)
-                    .disabled(model.deviceToolsBusy)
-                    HStack(spacing: 6) {
-                        TextField("BAND", text: $model.analogBand)
-                            .frame(width: 44)
-                        TextField("CH", value: $model.analogChannel, format: .number)
-                            .frame(width: 38)
-                        TextField("MHz", value: $model.analogFreq, format: .number)
-                            .frame(width: 58)
-                        Button("调谐") { model.tuneAnalog() }
-                        Button("扫描") { model.scanAnalog() }
-                    }
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .disabled(model.deviceToolsBusy)
-                    HStack(spacing: 6) {
-                        Button("↑") { model.sendKey("up") }
-                        Button("↓") { model.sendKey("down") }
-                        Button("←") { model.sendKey("left") }
-                        Button("→") { model.sendKey("right") }
-                        Button("OK") { model.sendKey("enter") }
-                        Button("BACK") { model.sendKey("back") }
-                    }
-                    .controlSize(.small)
-                    .disabled(model.deviceToolsBusy)
-                    .help("Mac 远程按键：su 域读不到 /dev/input 时用这个导航眼镜菜单")
-                } else {
-                    Text("打开 ADB 后可在这里切换 DIGITAL / ANALOG。")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                Divider()
-                Label("反向投屏（Mac → 眼镜）", systemImage: "rectangle.on.rectangle")
-                    .font(.headline)
-                if model.status.adbPresent {
-                    Button(model.reverseActive ? "停止反向投屏" : "开始反向投屏") {
-                        model.toggleReverseCast()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.busy)
-                    Text(model.reverseActive ? "已发送 \(model.reverseFrames) 帧 · 约 5 fps"
-                                             : "把 Mac 主屏缩放到 640×360，经 USB 推到眼镜显示。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if let message = model.reverseMessage {
-                        Text(message).font(.caption).foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Text("需要系统「屏幕录制」权限；开始前会自动关闭 ODJI 叠加，停止后恢复。")
-                    Text("实验性：fw1600 的显示缓冲不是线性 1920×1080 ARGB（dmabuf 映射最大约 40 KB），设备端 overlay 可能找不到 surface；G3 → Mac 投屏是主路径。")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("需要 ADB / 模拟接收在线后使用。")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                Divider()
-                Label("眼镜工具箱", systemImage: "wrench.and.screwdriver")
-                    .font(.headline)
-                if model.status.adbPresent {
-                    row("FCC/HAM \((model.deviceStatus.fccPresent || model.fccArmedLocal) ? "已写入（待开机验证）" : "未写入")",
-                        ok: model.deviceStatus.fccPresent || model.fccArmedLocal)
-                    row("GPS \(model.deviceStatus.gpsOff ? "已关闭（GNSS 无定位）" : "开启")",
-                        ok: !model.deviceStatus.gpsOff)
-                    if let root = model.deviceStatus.fccRoots.first {
-                        Text("SD: \(root)")
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    if !model.deviceStatus.sdrCountryCode.isEmpty {
-                        Text("SDR 区域日志：\(model.deviceStatus.sdrCountryCode)")
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    HStack(spacing: 8) {
-                        Button("一键 FCC + 关 GPS") { model.fccAndGPSOff() }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(model.deviceToolsBusy)
-                        if model.deviceToolsBusy { ProgressView().controlSize(.small) }
-                    }
-                    .controlSize(.regular)
-                    HStack(spacing: 8) {
-                        Button("关闭 GPS") { model.gpsOff() }
-                        Button("恢复 GPS") { model.gpsOn() }
-                    }
-                    .controlSize(.small)
-                    .disabled(model.deviceToolsBusy)
-                    HStack(spacing: 8) {
-                        Button("写入 FCC") { model.fccOn() }
-                        Button("移除 FCC") { model.fccOff() }
-                    }
-                    .controlSize(.small)
-                    .disabled(model.deviceToolsBusy)
-                    if let volume = model.removableVolumes().first {
-                        Button("移除 CE 覆盖（crackconfig）") {
-                            Task { _ = await model.removeCECrackConfig(volume) }
-                        }
-                        .controlSize(.small)
-                        .help("crackconfig 是 CE/EU 覆盖文件，会强制 CE；FCC 用户请移除它。")
-                    }
-                    if let message = model.fccVolumeMessage {
-                        Text(message).font(.caption2).foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 8) {
-                        Button("国家码 US（持久）") { model.setCountryCodeUS() }
-                        Button("记录 FCC 已启用") { model.markFCC(true) }
-                        Button("记录关闭") { model.markFCC(false) }
-                    }
-                    .controlSize(.small)
-                    .disabled(model.deviceToolsBusy)
-                    Text("FCC 解锁文件在 microSD 根目录，由固件在开机时读取；若新固件忽略它，需要另找持久化入口。GPS 关闭是运行时电源门控，重启后自动恢复。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if model.status.usbPresent {
-                    Text("打开 ADB 后才能设置 FCC/GPS（安装模拟接收会自动处理）。")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                if !model.logLines.isEmpty {
-                    DisclosureGroup("安装日志") {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(Array(model.logLines.enumerated()), id: \.offset) { _, line in
-                                    Text(line)
-                                        .font(.caption2.monospaced())
-                                        .foregroundStyle(.secondary)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
-                            .padding(6)
-                        }
-                        .frame(height: 130)
-                        .background(Color.black.opacity(0.35))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                    }
-                    .font(.callout)
-                }
+    private enum Action: String, Identifiable {
+        case install = "安装 Analog RX"
+        case restore = "恢复原厂启动"
+        case erase = "卸载插件并关闭 ADB"
+        case temporary = "启动临时模拟接收"
+        case reset = "退出临时接收"
+        case combined = "安装模拟接收、修改区域并关闭 GPS"
+        var id: String { rawValue }
+        var warning: String {
+            switch self {
+            case .install: "将写入启动文件并重启眼镜。请确认电量充足，安装期间保持 USB 连接。"
+            case .restore: "将移除开机钩子，保留插件运行时。"
+            case .erase: "将移除插件运行时和启动文件，关闭 ADB 并重启眼镜。"
+            case .combined: "这也会改写已连接的存储卡和设备设置。"
+            default: "将切换眼镜显示模式。请在地面操作。"
             }
         }
-        .sheet(isPresented: $model.showFCCWizard) {
-            FCCWizardView(model: model)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 21) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Analog RX").font(.largeTitle.bold())
+                        Text("Goggles 3    /    01.00.1600    /    Build 38460")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("刷新", systemImage: "arrow.clockwise") { model.refreshStatus() }
+                        .disabled(model.working)
+                }
+                if model.resourcesMissing {
+                    Text("缺少安装组件，请使用完整工具箱。").foregroundStyle(.orange)
+                } else {
+                    VStack(alignment: .leading, spacing: 16) {
+                        plugin
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(22)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .disabled(model.working)
+                    .onChange(of: model.autoPluginInstall) { _, on in if on { model.autoInstall = false } }
+                    .onChange(of: model.autoInstall) { _, on in if on { model.autoPluginInstall = false } }
+                    if model.working { ProgressView(model.pluginStepLabel.isEmpty ? "正在操作眼镜…" : model.pluginStepLabel) }
+                    if !singleDevice && model.pluginStatus.usbPresent { Text("请只连接一副 Goggles 3。").foregroundStyle(.secondary) }
+                    logs
+                    DisclosureGroup("设备状态") { statusRows.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8) }
+                    Divider()
+                    DisclosureGroup("临时模拟接收") { temporary.padding(.top, 12) }
+                        .disabled(!singleDevice || model.working)
+                    Divider()
+                    DisclosureGroup("高级工具") { advanced.padding(.top, 12) }
+                        .disabled(model.working)
+                }
+            }
+            .frame(maxWidth: 630, alignment: .leading)
+            .padding(36)
+            .frame(maxWidth: .infinity)
+        }
+        .sheet(isPresented: $model.showFCCWizard) { FCCWizardView(model: model) }
+        .alert(item: $action) { pending in
+            Alert(title: Text(pending.rawValue), message: Text(pending.warning),
+                  primaryButton: .destructive(Text("继续")) {
+                    guard singleDevice, model.active else { return }
+                    switch pending {
+                    case .install: model.pluginInstall()
+                    case .restore: model.pluginRestore(full: false)
+                    case .erase: model.pluginRestore(full: true)
+                    case .temporary: model.install()
+                    case .reset: model.restore()
+                    case .combined: model.oneClickAll()
+                    }
+                  }, secondaryButton: .cancel(Text("取消")))
+        }
+    }
+
+    @ViewBuilder private var plugin: some View {
+        if model.pluginAvailable {
+            Text(model.pluginStatus.stateSummary)
+                .font(.callout)
+                .foregroundStyle(model.pluginStatus.installed ? Color.primary : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.pluginStatus.adbPresent {
+                Text(model.pluginDetailLine)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Toggle("插上 USB 后自动刷写插件", isOn: $model.autoPluginInstall)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            if model.pluginBusy, model.pluginStepTotal > 0 {
+                ProgressView(value: Double(model.pluginStepIndex),
+                             total: Double(max(model.pluginStepTotal, 1)))
+                Text("步骤 \(model.pluginStepIndex)/\(model.pluginStepTotal) · \(model.pluginStepLabel)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                Button {
+                    action = .install
+                } label: {
+                    if model.pluginBusy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text(model.pluginStatus.installed ? "重装 Analog RX 插件" : "安装 Analog RX 插件")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.busy)
+                Button("恢复原厂（卸钩子）") { action = .restore }
+                    .disabled(!singleDevice || model.busy || !model.pluginStatus.adbPresent)
+            }
+            .controlSize(.large)
+            .disabled(!singleDevice)
+            if singleDevice && model.pluginStatus.installed {
+                HStack(spacing: 8) {
+                    Button("切到模拟") { model.pluginSelect() }
+                        .buttonStyle(.borderedProminent)
+                    Button("切回原生") { model.pluginDeselect() }
+                }
+                .controlSize(.small)
+                .disabled(!singleDevice || model.busy || !model.pluginStatus.adbPresent)
+                HStack(spacing: 6) {
+                    TextField("MHz", value: $model.pluginFrequency, format: .number)
+                        .frame(width: 62)
+                    Button("设置频点") { model.pluginApplyFrequency() }
+                }
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .disabled(!singleDevice || model.busy || !model.pluginStatus.adbPresent)
+            }
+            if model.pluginStatus.adbPresent {
+                Button(role: .destructive) {
+                    action = .erase
+                } label: {
+                    Text("彻底恢复原厂（删 visor 运行时 + 关 ADB）")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(!singleDevice || model.busy || !model.pluginStatus.adbPresent)
+            }
+            if let message = model.pluginMessage {
+                Text(message).font(.caption).foregroundStyle(.orange)
+            }
+            DisclosureGroup("安装与恢复说明") {
+                Text("仅支持 Goggles 3 固件 01.00.1600（38460）。安装会修改启动文件并重启眼镜，无法与临时接收同时使用。恢复原厂会移除启动钩子，彻底卸载还会删除运行时并关闭 ADB。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            Text("App 未打包Analog RX 插件载荷（ThirdParty/AnalogRX-Plugin）；用 scripts/build-app.sh 重新构建后可用。")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var logs: some View {
+        if !model.logLines.isEmpty {
+            DisclosureGroup("安装日志") {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(model.logLines.enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .padding(6)
+                }
+                .frame(height: 130)
+                .background(Color.primary.opacity(0.05))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+            .font(.callout)
+        }
+    }
+
+    private var temporary: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("一键安装会先用 SELinux permissive + LD_PRELOAD 注入原厂 UI（临时内核状态，断电恢复）；SDR 载荷本身仍是易失的。")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(AnalogInstaller.firmwareCoverage)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button {
+                    action = .temporary
+                } label: {
+                    if model.busy && (model.phase == .enablingADB || model.phase == .bringup
+                                      || model.phase == .deploying || model.phase == .injectingUI) {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text("一键安装模拟接收")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.busy || model.pluginStatus.hooksInstalled)
+                Button("恢复原厂") { action = .reset }
+                    .disabled(model.busy || !model.status.adbPresent || model.pluginStatus.hooksInstalled)
+            }
+            .controlSize(.large)
+            Button {
+                action = .combined
+            } label: {
+                Label("一键：模拟接收 + FCC + 关 GPS", systemImage: "sparkles")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(model.busy || model.pluginStatus.hooksInstalled
+                      || (!model.status.adbPresent && !model.status.usbPresent))
+            Text("顺序：写 SD 的 ham_cfg_support/清 CE → 安装模拟接收 → FCC 标记/国家码 US + 关 GPS。没有 ADB 时安装会先尝试 DUML 开启。FCC 需断电重启验证。")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.pluginStatus.hooksInstalled {
+                Text("已检测到Analog RX 插件（/vendor 钩子）：临时模式已停用。如需切换，请先在 Analog RX 中恢复原厂。")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Toggle("连接眼镜后自动安装", isOn: $model.autoInstall)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.callout)
+            Toggle(isOn: Binding(
+                get: { model.deviceStatus.analogSwitch },
+                set: { model.setAnalogSwitch($0) }
+            )) {
+                Text("原厂列表 ANALOG 行（状态 → 切换 → 选择机型）")
+                    .font(.callout)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .disabled(model.deviceToolsBusy || !model.status.adbPresent)
+            Text("加载 mod_analog_switch：追加 ANALOG 行，选中写 source analog，选回机型写 source digital。需要注入到显示正常的 UI 进程才会显示。")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var advanced: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("FCC / HAM（microSD）", systemImage: "sdcard")
+                .font(.headline)
+            Button("FCC 写入向导（SD 卡插 Mac / USB 存储模式）") { model.openFCCWizard() }
+                .buttonStyle(.borderedProminent)
+            Text("向导会一步步提示：断电取卡 → 插 Mac → 写 0 字节 ham_cfg_support → 推出 → 插回眼镜开机。如果眼镜已经通过 USB 导出存储（Mac 上出现可移动卷），向导里直接选该卷即可，不用拔卡。固件会在开机时尝试读取；社区反馈部分 v01.00.1000 之后的固件可能忽略该文件，写入后请实测。")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.status.adbPresent {
+                Text("提示：ADB 模式下 OTG 数字投屏不可用；给眼镜断电重启即可恢复原厂状态（SDR 也会复位）。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
+            Label("模拟模式（Mac 控制）", systemImage: "slider.horizontal.3")
+                .font(.headline)
+            if model.status.adbPresent {
+                HStack(spacing: 8) {
+                    Button("切换到模拟") { model.setAnalog(true) }
+                        .buttonStyle(.borderedProminent)
+                    Button("切回数字") { model.setAnalog(false) }
+                }
+                .controlSize(.small)
+                .disabled(model.deviceToolsBusy)
+                HStack(spacing: 8) {
+                    Button("显示 ODJI 菜单") { model.showAnalogOverlay(true) }
+                    Button("隐藏") { model.showAnalogOverlay(false) }
+                }
+                .controlSize(.small)
+                .disabled(model.deviceToolsBusy)
+                HStack(spacing: 6) {
+                    TextField("BAND", text: $model.analogBand)
+                        .frame(width: 44)
+                    TextField("CH", value: $model.analogChannel, format: .number)
+                        .frame(width: 38)
+                    TextField("MHz", value: $model.analogFreq, format: .number)
+                        .frame(width: 58)
+                    Button("调谐") { model.tuneAnalog() }
+                    Button("扫描") { model.scanAnalog() }
+                }
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .disabled(model.deviceToolsBusy)
+                HStack(spacing: 6) {
+                    Button("↑") { model.sendKey("up") }
+                    Button("↓") { model.sendKey("down") }
+                    Button("←") { model.sendKey("left") }
+                    Button("→") { model.sendKey("right") }
+                    Button("OK") { model.sendKey("enter") }
+                    Button("BACK") { model.sendKey("back") }
+                }
+                .controlSize(.small)
+                .disabled(model.deviceToolsBusy)
+                .help("Mac 远程按键：su 域读不到 /dev/input 时用这个导航眼镜菜单")
+            } else {
+                Text("打开 ADB 后可在这里切换 DIGITAL / ANALOG。")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+            Label("眼镜工具箱", systemImage: "wrench.and.screwdriver")
+                .font(.headline)
+            if model.status.adbPresent {
+                row("FCC/HAM \((model.deviceStatus.fccPresent || model.fccArmedLocal) ? "已写入（待开机验证）" : "未写入")",
+                    ok: model.deviceStatus.fccPresent || model.fccArmedLocal)
+                row("GPS \(model.deviceStatus.gpsOff ? "已关闭（GNSS 无定位）" : "开启")",
+                    ok: !model.deviceStatus.gpsOff)
+                if let root = model.deviceStatus.fccRoots.first {
+                    Text("SD: \(root)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if !model.deviceStatus.sdrCountryCode.isEmpty {
+                    Text("SDR 区域日志：\(model.deviceStatus.sdrCountryCode)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                HStack(spacing: 8) {
+                    Button("一键 FCC + 关 GPS") { model.fccAndGPSOff() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.deviceToolsBusy)
+                    if model.deviceToolsBusy { ProgressView().controlSize(.small) }
+                }
+                .controlSize(.regular)
+                HStack(spacing: 8) {
+                    Button("关闭 GPS") { model.gpsOff() }
+                    Button("恢复 GPS") { model.gpsOn() }
+                }
+                .controlSize(.small)
+                .disabled(model.deviceToolsBusy)
+                HStack(spacing: 8) {
+                    Button("写入 FCC") { model.fccOn() }
+                    Button("移除 FCC") { model.fccOff() }
+                }
+                .controlSize(.small)
+                .disabled(model.deviceToolsBusy)
+                if let volume = model.removableVolumes().first {
+                    Button("移除 CE 覆盖（crackconfig）") {
+                        Task { _ = await model.removeCECrackConfig(volume) }
+                    }
+                    .controlSize(.small)
+                    .help("crackconfig 是 CE/EU 覆盖文件，会强制 CE；FCC 用户请移除它。")
+                }
+                if let message = model.fccVolumeMessage {
+                    Text(message).font(.caption2).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 8) {
+                    Button("国家码 US（持久）") { model.setCountryCodeUS() }
+                    Button("记录 FCC 已启用") { model.markFCC(true) }
+                    Button("记录关闭") { model.markFCC(false) }
+                }
+                .controlSize(.small)
+                .disabled(model.deviceToolsBusy)
+                Text("FCC 解锁文件在 microSD 根目录，由固件在开机时读取；若新固件忽略它，需要另找持久化入口。GPS 关闭是运行时电源门控，重启后自动恢复。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if model.status.usbPresent {
+                Text("打开 ADB 后才能设置 FCC/GPS（安装模拟接收会自动处理）。")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 

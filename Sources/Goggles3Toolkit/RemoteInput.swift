@@ -1,4 +1,5 @@
 import Foundation
+import GogglesLink
 
 /// Remote input for the goggles: a small key/tap bridge used by the two
 /// on-screen buttons ("BACK" / "OK") and by clicking the live video.
@@ -25,6 +26,7 @@ final class RemoteInputModel {
 
     private let adbURL: URL?
     private var checking = false
+    private var transport: String?
 
     init() {
         if let bundled = Bundle.main.url(forResource: "adb", withExtension: nil,
@@ -43,8 +45,10 @@ final class RemoteInputModel {
         checking = true
         Task.detached(priority: .utility) {
             let out = Self.run(adbURL, ["devices", "-l"])
-            let present = out.contains("e3t_zv902") && out.contains("\tdevice")
+            let id = try? Goggles.g3.transport(in: out)
+            let present = id != nil
             await MainActor.run {
+                self.transport = id
                 self.available = present
                 self.checking = false
                 if present {
@@ -96,9 +100,9 @@ final class RemoteInputModel {
     }
 
     private func run(_ args: [String]) {
-        guard available, let adbURL else { return }
+        guard available, let transport, let adbURL else { return }
         Task.detached(priority: .userInitiated) {
-            _ = Self.run(adbURL, args)
+            _ = Self.run(adbURL, ["-t", transport] + args)
         }
     }
 
